@@ -17,10 +17,11 @@ final class SoundSettings: ObservableObject {
     /// Which event a sound belongs to. Kept separate because they mean
     /// different things: finishing is information, needing input is a block.
     enum Event: String, CaseIterable {
-        case done, waiting, quota
+        case done, waiting, quota, submitted
 
         var title: String {
             switch self {
+            case .submitted: return String(localized: "When you send a prompt")
             case .done: return String(localized: "When an agent finishes")
             case .waiting: return String(localized: "When an agent needs input")
             case .quota: return String(localized: "When you run out of quota")
@@ -36,8 +37,17 @@ final class SoundSettings: ObservableObject {
             case .done: return .bundled("Fart 1")
             case .waiting: return .bundled("Fart 3")
             case .quota: return .bundled("Fart 4")
+            // An acknowledgement, not an alert: the unit answering the order
+            // you just gave, from the user's own folder of lines. Silent
+            // until something is put there.
+            case .submitted: return .randomFromFolder
             }
         }
+
+        /// Whether this event plays the user's own clips rather than the
+        /// alert sounds. Kept apart on purpose: an acknowledgement that
+        /// sounded like "done" would read as the agent finishing.
+        var usesClipFolder: Bool { self == .submitted }
 
         var defaultsKey: String { "vibescroll.sound.\(rawValue)" }
 
@@ -45,6 +55,9 @@ final class SoundSettings: ObservableObject {
         /// warning, which outranks a turn finishing.
         var priority: Int {
             switch self {
+            // Lowest: it answers something you just did, so anything the agents
+            // have to say in the same second matters more.
+            case .submitted: return 0
             case .done: return 1
             case .quota: return 2
             case .waiting: return 3
@@ -123,9 +136,16 @@ final class SoundSettings: ObservableObject {
     /// Settings preview button, which must respond to every click.
     func preview(_ selection: SoundSelection) {
         guard let sound = makeSound(selection) else { return }
-        sound.stop()      // restart rather than overlap when clicked repeatedly
+        playing?.stop()   // restart rather than overlap when clicked repeatedly
+        sound.stop()
         sound.play()
+        playing = sound
     }
+
+    /// The sound on the air, held until the next one replaces it. A file
+    /// loaded with `NSSound(contentsOf:)` belongs to nobody else, and one
+    /// released mid-play stops — a custom sound could be cut off a moment in.
+    private var playing: NSSound?
 
     private func makeSound(_ selection: SoundSelection) -> NSSound? {
         switch selection {
@@ -140,7 +160,42 @@ final class SoundSettings: ObservableObject {
             // byReference: false loads the data now, so playback doesn't stutter
             // on first use and a file removed later still plays this session.
             return NSSound(contentsOf: url, byReference: false)
+        case .randomFromFolder:
+            guard let clip = nextClip() else { return nil }
+            return NSSound(contentsOf: Self.clipsDirectory.appendingPathComponent(clip),
+                           byReference: false)
         }
+    }
+
+    // MARK: - A folder of clips
+
+    /// Where the prompt acknowledgements live: drop clips in and each prompt
+    /// plays one of them. Read at play time, so a clip added or removed
+    /// counts from the next prompt with nothing to reload.
+    static var clipsDirectory: URL {
+        soundsDirectory.appendingPathComponent("prompt", isDirectory: true)
+    }
+
+    private var lastClip: String?
+
+    /// The clips there now.
+    func clips() -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.clipsDirectory.path)) ?? []
+        return SoundSelection.clips(in: names)
+    }
+
+    private func nextClip() -> String? {
+        let clip = SoundSelection.pickClip(from: clips(), after: lastClip,
+                                           sample: Double.random(in: 0..<1))
+        if clip != nil { lastClip = clip }
+        return clip
+    }
+
+    /// Opens the folder in Finder, creating it the first time.
+    func revealClipsFolder() {
+        try? FileManager.default.createDirectory(at: Self.clipsDirectory,
+                                                 withIntermediateDirectories: true)
+        NSWorkspace.shared.open(Self.clipsDirectory)
     }
 
     // MARK: - Custom files

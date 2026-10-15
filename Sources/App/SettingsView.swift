@@ -358,6 +358,9 @@ struct SoundsSection: View {
         Section {
             ForEach(SoundSettings.Event.allCases, id: \.self) { event in
                 LabeledContent(event.title) { controls(for: event) }
+                if event.usesClipFolder, sounds.selection(for: event) == .randomFromFolder {
+                    clipFolderNote
+                }
             }
             if let error {
                 Text(error).font(.caption).foregroundStyle(.red)
@@ -378,16 +381,23 @@ struct SoundsSection: View {
             Picker("", selection: binding(for: event)) {
                 Text("None").tag(SoundSelection.silent)
                 Divider()
-                ForEach(sounds.availableSystemNames, id: \.self) { name in
-                    Text(name).tag(SoundSelection.system(name))
-                }
-                // Ours, in their own group: `NSSound` resolves them the same
-                // way, but they are not part of the set macOS ships and the
-                // picker should not imply that they are.
-                if !sounds.availableBundledNames.isEmpty {
-                    Divider()
-                    ForEach(sounds.availableBundledNames, id: \.self) { name in
-                        Text(name).tag(SoundSelection.bundled(name))
+                if event.usesClipFolder {
+                    // Its own source and only that: an acknowledgement drawn
+                    // from the alert sounds would sound like an alert.
+                    Text(SoundSelection.randomFromFolder.displayName).tag(SoundSelection.randomFromFolder)
+                } else {
+                    ForEach(sounds.availableSystemNames, id: \.self) { name in
+                        Text(name).tag(SoundSelection.system(name))
+                    }
+                    // Ours, in their own group: `NSSound` resolves them the
+                    // same way, but they are not part of the set macOS ships
+                    // and the picker should not imply that they are.
+                    if !sounds.availableBundledNames.isEmpty {
+                        Divider()
+                        ForEach(sounds.availableBundledNames, id: \.self) { name in
+                            Text(SoundSelection.bundled(name).displayName)
+                                .tag(SoundSelection.bundled(name))
+                        }
                     }
                 }
                 // The current custom file is listed so the picker can display
@@ -406,12 +416,42 @@ struct SoundsSection: View {
                 Image(systemName: "play.circle")
             }
             .buttonStyle(.borderless)
-            .disabled(current == .silent)
+            .disabled(current == .silent || (current == .randomFromFolder && sounds.clips().isEmpty))
             .help("Preview")
+
+            if event.usesClipFolder {
+                Button {
+                    sounds.revealClipsFolder()
+                } label: {
+                    Image(systemName: "folder")
+                }
+                .buttonStyle(.borderless)
+                .help("Open the folder of clips")
+            }
 
             Button("Choose\u{2026}") { chooseFile(for: event) }
                 .help("Use your own sound file")
         }
+    }
+
+    /// How many clips the folder holds, or how to fill it. Read from disk on
+    /// each draw — a folder of a few files — so it is current whenever the
+    /// window is looked at.
+    private var clipFolderNote: some View {
+        let count = sounds.clips().count
+        let note: String
+        switch count {
+        case 0:
+            note = String(localized: "Your folder is empty. Drop sound clips into it — your own voice works best — and each prompt plays one of them at random.")
+        case 1:
+            note = String(localized: "1 clip in your folder; every prompt plays it. Add more for variety.")
+        default:
+            note = String(localized: "\(count) clips in your folder; each prompt plays one at random, never the same one twice in a row.")
+        }
+        return Text(note)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func binding(for event: SoundSettings.Event) -> Binding<SoundSelection> {

@@ -57,6 +57,13 @@ final class AppDaemon: ObservableObject {
     // MARK: - Ingest
 
     private func ingest(_ event: AgentEvent) {
+        // You sent a prompt: the acknowledgement, straight away — before any
+        // bookkeeping, since it answers you. Not for the task queue's own
+        // runs, which nobody just typed.
+        if PromptSubmit.matches(agent: event.agentKind, eventName: event.eventName),
+           !TaskQueueStore.shared.ownsSession(event.sessionId) {
+            SoundSettings.shared.play(.submitted)
+        }
         let before = store.session(id: event.sessionId)?.state
         guard let updated = store.apply(event, now: Date()) else {
             // Events that map to no state still carry usage — a finished

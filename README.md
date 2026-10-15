@@ -110,7 +110,23 @@ be silenced, set to any of the 14 sounds macOS ships, set to a sound bundled
 with the app, or pointed at a file of your own. The defaults are all bundled and
 distinct on purpose — Fart 1 when an agent finishes, Fart 3 when it needs input,
 Fart 4 when quota runs out — so the three are tellable apart without looking.
-They apply only until a sound is picked; a stored choice always wins.
+They apply only until a sound is picked; a stored choice always wins. The
+bundled set is the four farts and a lamb bleating ("Kuzu" in Turkish), all from
+CC0 or public-domain recordings — see NOTICE.md.
+
+A fourth, separate from the alerts, answers *you*: when you send a prompt it
+plays a clip from a folder of your own (`~/.vibescroll/sounds/prompt/`, opened
+from the folder button beside it) — a different one each time and never the
+same one twice in a row, the way a game unit answers each order with one of
+several lines. Record yourself saying "Yaparım!" and drop it in; that is the
+point. It never draws from the alert sounds, so it cannot be mistaken for an
+agent finishing, and nothing is shipped for it, so there is nothing to license.
+An empty folder is silence. (A system text-to-speech voice was tried first and
+dropped: it sounded like a screen reader, which is neither convincing nor
+funny.) Prompts the task queue sends itself
+are not acknowledged. Recognising a prompt is `PromptSubmit`, per agent:
+`UserPromptSubmit` for Claude Code, Codex and Droid, `beforeSubmitPrompt` for
+Cursor, `BeforeAgent` for Gemini, and so on.
 
 vibeScroll plays these itself rather than attaching them to the notification.
 That means they are heard even with notifications turned off, and the app owns

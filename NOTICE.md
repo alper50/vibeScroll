@@ -56,7 +56,7 @@ rather than adapted:
 
 ## Bundled assets
 
-The four sounds in `Resources/Sounds/` are cut from
+The four fart sounds in `Resources/Sounds/` are cut from
 [Farting sound effects](https://commons.wikimedia.org/wiki/File:Farting_sound_effects.webm),
 uploaded to Wikimedia Commons by *Atsme* under the **Creative Commons CC0 1.0
 Universal Public Domain Dedication**. CC0 carries no attribution requirement; it
@@ -67,6 +67,13 @@ Chosen over the CC BY-SA fart recordings on Commons deliberately: share-alike on
 an asset compiled into an application raises a question better not raised, and
 cutting a clip out of one would not have changed its licence. The four windows,
 fades and normalisation are reproducible via `scripts/make-sounds.py`.
+
+`Lamb.wav` is cut from
+[Sheep bleating](https://commons.wikimedia.org/wiki/File:Sheep_bleating.ogg),
+recorded by *earthcalling* for PDSounds and released into the **public
+domain** — no attribution, no share-alike. The one CC0 bleat on Commons was
+passed over because it peaks at 4% of full scale, and raising it to an audible
+level raised its background hiss with it. Cut by the same script.
 
 ## What was deliberately left behind
 

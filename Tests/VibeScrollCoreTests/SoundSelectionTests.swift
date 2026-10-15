@@ -12,6 +12,8 @@ final class SoundSelectionTests: XCTestCase {
             .silent,
             .system("Glass"),
             .custom(URL(fileURLWithPath: "/Users/a/.vibescroll/sounds/done.aiff")),
+            .bundled("Fart 1"),
+            .randomFromFolder,
         ]
         for selection in cases {
             XCTAssertEqual(SoundSelection.decode(selection.encoded), selection)
@@ -108,5 +110,33 @@ final class SoundSelectionTests: XCTestCase {
         // `isCustom` drives the picker's "show the chosen file" row; a bundled
         // sound already has its own entry and must not appear twice.
         XCTAssertFalse(SoundSelection.bundled("Fart 1").isCustom)
+    }
+
+    // MARK: - A folder of clips
+
+    func testOnlySoundFilesCountAsClips() {
+        XCTAssertEqual(SoundSelection.clips(in: [".DS_Store", "b.MP3", "a.wav", "notes.txt", "c.m4a"]),
+                       ["a.wav", "b.MP3", "c.m4a"])
+    }
+
+    func testTheSameClipNeverPlaysTwiceInARow() {
+        let clips = ["a.wav", "b.wav", "c.wav"]
+        for sample in stride(from: 0.0, to: 1.0, by: 0.05) {
+            XCTAssertNotEqual(SoundSelection.pickClip(from: clips, after: "b.wav", sample: sample), "b.wav")
+        }
+    }
+
+    func testEveryClipCanComeUp() {
+        let clips = ["a.wav", "b.wav", "c.wav"]
+        let picked = Set(stride(from: 0.0, to: 1.0, by: 0.05).compactMap {
+            SoundSelection.pickClip(from: clips, after: nil, sample: $0)
+        })
+        XCTAssertEqual(picked, Set(clips))
+    }
+
+    func testOneClipRepeatsAndNoneIsSilence() {
+        XCTAssertEqual(SoundSelection.pickClip(from: ["only.wav"], after: "only.wav", sample: 0.9), "only.wav",
+                       "with one line, repeating it beats saying nothing")
+        XCTAssertNil(SoundSelection.pickClip(from: [], after: nil, sample: 0.3))
     }
 }

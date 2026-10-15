@@ -9,11 +9,17 @@ where they came from, under what licence, and exactly which part was kept.
 
 Requires ffmpeg, only for the WebM decode that CoreAudio will not do.
 
-## Source
+## Sources
 
 https://commons.wikimedia.org/wiki/File:Farting_sound_effects.webm
 Uploaded by Atsme, dedicated under the Creative Commons CC0 1.0 Universal
 Public Domain Dedication: no attribution required, no share-alike obligation.
+
+https://commons.wikimedia.org/wiki/File:Sheep_bleating.ogg
+A sheep in a field, recorded by "earthcalling" for PDSounds and released into
+the public domain — the same freedom as CC0: no attribution, no share-alike.
+Chosen over the one CC0 bleat on Commons, which peaks at 4% of full scale: made
+loud enough to hear, its background hiss came up with it.
 
 CC0 specifically, not merely "free". The CC BY-SA fart recordings on Commons
 would carry share-alike into an asset compiled inside an application, and
@@ -37,7 +43,6 @@ import tempfile
 import urllib.request
 import wave
 
-SOURCE_URL = "https://upload.wikimedia.org/wikipedia/commons/e/e3/Farting_sound_effects.webm"
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Resources", "Sounds")
 
 RATE = 44100
@@ -46,12 +51,19 @@ FADE_IN = 0.004             # a hard cut at either edge clicks
 FADE_OUT = 0.05
 PEAK = 0.90                 # loud enough to notice, short of clipping
 
-# (name, start, end) in seconds within the source.
-CLIPS = [
-    ("Fart 1", 0.87, 1.75),
-    ("Fart 2", 3.23, 3.56),
-    ("Fart 3", 7.60, 7.82),
-    ("Fart 4", 29.04, 30.77),
+# source URL -> [(name, start, end)] in seconds within that source.
+SOURCES = [
+    ("https://upload.wikimedia.org/wikipedia/commons/e/e3/Farting_sound_effects.webm", [
+        ("Fart 1", 0.87, 1.75),
+        ("Fart 2", 3.23, 3.56),
+        ("Fart 3", 7.60, 7.82),
+        ("Fart 4", 29.04, 30.77),
+    ]),
+    # The first of the two bleats: one clean "baa" a second long. The second
+    # is half again as long, which is a lot of sheep for an alert.
+    ("https://upload.wikimedia.org/wikipedia/commons/1/13/Sheep_bleating.ogg", [
+        ("Lamb", 0.62, 1.62),
+    ]),
 ]
 
 
@@ -63,7 +75,7 @@ USER_AGENT = "vibeScroll-asset-builder/1.0 (https://github.com/alper50/vibeScrol
 def decode_to_wav(url, destination):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=120) as response:
-        source = destination + ".webm"
+        source = destination + ".src"
         with open(source, "wb") as handle:
             handle.write(response.read())
     subprocess.run(
@@ -97,11 +109,12 @@ def write_wav(name, samples):
 
 if __name__ == "__main__":
     if not subprocess.run(["which", "ffmpeg"], capture_output=True).stdout:
-        sys.exit("ffmpeg is required to decode the WebM source.")
+        sys.exit("ffmpeg is required to decode the WebM and Ogg sources.")
     with tempfile.TemporaryDirectory() as tmp:
-        decoded = os.path.join(tmp, "source.wav")
-        decode_to_wav(SOURCE_URL, decoded)
-        with wave.open(decoded) as w:
-            frames = struct.unpack(f"<{w.getnframes()}h", w.readframes(w.getnframes()))
-        for name, start, end in CLIPS:
-            write_wav(name, clip(frames, start, end))
+        for index, (url, clips) in enumerate(SOURCES):
+            decoded = os.path.join(tmp, f"source{index}.wav")
+            decode_to_wav(url, decoded)
+            with wave.open(decoded) as w:
+                frames = struct.unpack(f"<{w.getnframes()}h", w.readframes(w.getnframes()))
+            for name, start, end in clips:
+                write_wav(name, clip(frames, start, end))

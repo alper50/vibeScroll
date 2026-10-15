@@ -19,6 +19,11 @@ public enum SoundSelection: Equatable, Hashable, Sendable {
     /// but one set is Apple's and one is ours, and a picker that says otherwise
     /// is lying about where a sound came from.
     case bundled(String)
+    /// A different clip each time, drawn from a folder of the user's own —
+    /// the way a game unit answers an order with one of several lines rather
+    /// than the same one every time. What is in the folder is theirs: nothing
+    /// is shipped, so nothing has to be licensed. An empty folder is silence.
+    case randomFromFolder
 
     /// The sounds macOS ships. Listed rather than discovered so the order is
     /// stable in the picker; the app filters out any the system cannot load,
@@ -28,14 +33,33 @@ public enum SoundSelection: Equatable, Hashable, Sendable {
         "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink",
     ]
 
-    /// Sounds shipped in `Resources/Sounds/`, cut from a CC0 recording by
-    /// `scripts/make-sounds.py` (see NOTICE.md). Listed rather than discovered
+    /// Sounds shipped in `Resources/Sounds/`, cut from CC0 and public-domain
+    /// recordings by `scripts/make-sounds.py` (see NOTICE.md). Listed rather than discovered
     /// for the same reason as `systemNames`: the picker's order should not
     /// depend on how a directory happens to enumerate.
     ///
     /// Four lengths rather than four takes of the same thing — 0.26s and 1.77s
     /// are different alerts, and which one suits depends on how often it fires.
-    public static let bundledNames = ["Fart 1", "Fart 2", "Fart 3", "Fart 4"]
+    public static let bundledNames = ["Fart 1", "Fart 2", "Fart 3", "Fart 4", "Lamb"]
+
+    /// File types a clip in the folder may be. Whatever `NSSound` plays;
+    /// anything else in the folder — a stray `.DS_Store`, a note — is ignored.
+    public static let clipExtensions: Set<String> = ["wav", "aiff", "aif", "caf", "mp3", "m4a", "aac"]
+
+    /// The clips in a folder listing, in a stable order.
+    public static func clips(in names: [String]) -> [String] {
+        names.filter { clipExtensions.contains(($0 as NSString).pathExtension.lowercased()) }.sorted()
+    }
+
+    /// Which clip plays next: any of them, but never the one that just played
+    /// when there is another to choose — the same line twice in a row is what
+    /// makes variety sound like a loop. `sample` is 0..<1.
+    public static func pickClip(from clips: [String], after last: String?, sample: Double) -> String? {
+        let choices = clips.count > 1 ? clips.filter { $0 != last } : clips
+        guard !choices.isEmpty else { return nil }
+        let index = min(Int(sample * Double(choices.count)), choices.count - 1)
+        return choices[max(0, index)]
+    }
 
     // MARK: - Persistence
 
@@ -44,6 +68,7 @@ public enum SoundSelection: Equatable, Hashable, Sendable {
         case .silent: return "silent"
         case .system(let name): return "system:\(name)"
         case .bundled(let name): return "bundled:\(name)"
+        case .randomFromFolder: return "folder"
         case .custom(let url): return "custom:\(url.path)"
         }
     }
@@ -66,6 +91,7 @@ public enum SoundSelection: Equatable, Hashable, Sendable {
             guard !name.isEmpty, bundledNames.contains(name) else { return nil }
             return .bundled(name)
         }
+        if raw == "folder" { return .randomFromFolder }
         if let path = raw.dropPrefix("custom:") {
             guard path.hasPrefix("/") else { return nil }
             return .custom(URL(fileURLWithPath: path))
@@ -78,7 +104,11 @@ public enum SoundSelection: Equatable, Hashable, Sendable {
         switch self {
         case .silent: return String(localized: "None")
         case .system(let name): return name
-        case .bundled(let name): return name
+        // The one bundled sound with a name that is a word rather than a
+        // label, so it is the one worth reading in the app's language.
+        case .bundled(let name):
+            return name == "Lamb" ? String(localized: "sound.lamb", defaultValue: "Lamb") : name
+        case .randomFromFolder: return String(localized: "Random from my folder")
         case .custom(let url): return url.deletingPathExtension().lastPathComponent
         }
     }
