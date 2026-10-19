@@ -33,14 +33,17 @@ public enum SoundSelection: Equatable, Hashable, Sendable {
         "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink",
     ]
 
-    /// Sounds shipped in `Resources/Sounds/`, cut from CC0 and public-domain
-    /// recordings by `scripts/make-sounds.py` (see NOTICE.md). Listed rather than discovered
+    /// Sounds shipped in `Resources/Sounds/`. The farts and the lamb are cut
+    /// from CC0 and public-domain recordings by `scripts/make-sounds.py`; the
+    /// Mario clips were supplied by the repository owner. See NOTICE.md for
+    /// each. Listed rather than discovered
     /// for the same reason as `systemNames`: the picker's order should not
     /// depend on how a directory happens to enumerate.
     ///
     /// Four lengths rather than four takes of the same thing — 0.26s and 1.77s
     /// are different alerts, and which one suits depends on how often it fires.
-    public static let bundledNames = ["Fart 1", "Fart 2", "Fart 3", "Fart 4", "Lamb"]
+    public static let bundledNames = ["Fart 1", "Fart 2", "Fart 3", "Fart 4", "Lamb",
+                                      "Mario 1", "Mario 2", "Mario 3"]
 
     /// File types a clip in the folder may be. Whatever `NSSound` plays;
     /// anything else in the folder — a stray `.DS_Store`, a note — is ignored.

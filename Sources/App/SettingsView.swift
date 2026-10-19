@@ -368,15 +368,20 @@ struct SoundsSection: View {
         } header: {
             Text("Sounds")
         } footer: {
-            Text("Played by vibeScroll itself, so alerts are heard even with notifications turned off — and regardless of Focus.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Played by vibeScroll itself, so alerts are heard even with notifications turned off — and regardless of Focus. Sound files you put in your sounds folder appear under My sounds, on this Mac only.")
+                    .foregroundStyle(.secondary)
+                Button("Open my sounds folder") { sounds.revealLibrary() }
+                    .buttonStyle(.link)
+            }
+            .font(.caption)
         }
     }
 
     @ViewBuilder
     private func controls(for event: SoundSettings.Event) -> some View {
         let current = sounds.selection(for: event)
+        let library = event.usesClipFolder ? [] : sounds.librarySounds()
         HStack(spacing: 6) {
             Picker("", selection: binding(for: event)) {
                 Text("None").tag(SoundSelection.silent)
@@ -399,10 +404,22 @@ struct SoundsSection: View {
                                 .tag(SoundSelection.bundled(name))
                         }
                     }
+                    // The user's library, last and apart: theirs, not ours.
+                    if !library.isEmpty {
+                        Divider()
+                        Section("My sounds") {
+                            ForEach(library, id: \.self) { url in
+                                Text(SoundSelection.custom(url).displayName)
+                                    .tag(SoundSelection.custom(url))
+                            }
+                        }
+                    }
                 }
                 // The current custom file is listed so the picker can display
                 // it; without a matching tag SwiftUI would show a blank row.
-                if current.isCustom {
+                // Not when it is already there under "My sounds" — two rows
+                // with one tag is one row too many.
+                if current.isCustom, !library.contains(where: { SoundSelection.custom($0) == current }) {
                     Divider()
                     Text(current.displayName).tag(current)
                 }

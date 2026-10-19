@@ -1572,6 +1572,16 @@
         }
       }
     },
+    "My sounds" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benim seslerim"
+          }
+        }
+      }
+    },
     "Never allowed: %@" : {
       "localizations" : {
         "tr" : {
@@ -1912,6 +1922,16 @@
         }
       }
     },
+    "Open my sounds folder" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses klasörümü aç"
+          }
+        }
+      }
+    },
     "Open the folder of clips" : {
       "localizations" : {
         "tr" : {
@@ -1992,12 +2012,12 @@
         }
       }
     },
-    "Played by vibeScroll itself, so alerts are heard even with notifications turned off — and regardless of Focus." : {
+    "Played by vibeScroll itself, so alerts are heard even with notifications turned off — and regardless of Focus. Sound files you put in your sounds folder appear under My sounds, on this Mac only." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sesleri vibeScroll kendisi çalar; bildirimler kapalı olsa da ve Odak modundan bağımsız olarak duyulur."
+            "value" : "Sesleri vibeScroll kendisi çalar; bildirimler kapalı olsa da ve Odak modundan bağımsız olarak duyulur. Ses klasörüne koyduğun dosyalar Benim seslerim altında çıkar; sadece bu Mac'te durur."
           }
         }
       }

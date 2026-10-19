@@ -191,6 +191,30 @@ final class SoundSettings: ObservableObject {
         return clip
     }
 
+    // MARK: - My sounds
+
+    /// The user's own sound library: every file here is offered for every
+    /// alert, under its own heading in the picker. Sounds that are theirs to
+    /// use but not ours to ship — a game's jingle, a friend's voice — live
+    /// here, on this Mac only, never in the app bundle.
+    static var libraryDirectory: URL {
+        soundsDirectory.appendingPathComponent("library", isDirectory: true)
+    }
+
+    /// What is in the library now, in name order. Read on demand: a folder of
+    /// a few files, and a file dropped in shows up the next time the picker
+    /// is drawn.
+    func librarySounds() -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.libraryDirectory.path)) ?? []
+        return SoundSelection.clips(in: names).map { Self.libraryDirectory.appendingPathComponent($0) }
+    }
+
+    func revealLibrary() {
+        try? FileManager.default.createDirectory(at: Self.libraryDirectory,
+                                                 withIntermediateDirectories: true)
+        NSWorkspace.shared.open(Self.libraryDirectory)
+    }
+
     /// Opens the folder in Finder, creating it the first time.
     func revealClipsFolder() {
         try? FileManager.default.createDirectory(at: Self.clipsDirectory,

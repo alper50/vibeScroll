@@ -27,6 +27,10 @@ trimming one changes nothing — a third of a second of a CC BY-SA recording is
 still CC BY-SA. Filtering by licence first is what avoids the question; editing
 afterwards is not.
 
+Not every file in Resources/Sounds comes from here: the three Mario clips have
+no public source to rebuild from, so the committed files are their source (see
+NOTICE.md). This script never touches them.
+
 ## Selection
 
 The source is 32 seconds holding twelve separated sounds. An RMS envelope finds

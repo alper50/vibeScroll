@@ -111,8 +111,13 @@ with the app, or pointed at a file of your own. The defaults are all bundled and
 distinct on purpose — Fart 1 when an agent finishes, Fart 3 when it needs input,
 Fart 4 when quota runs out — so the three are tellable apart without looking.
 They apply only until a sound is picked; a stored choice always wins. The
-bundled set is the four farts and a lamb bleating ("Kuzu" in Turkish), all from
-CC0 or public-domain recordings — see NOTICE.md.
+bundled set is the four farts, a lamb bleating ("Kuzu" in Turkish) and three
+Mario clips — see NOTICE.md for where each came from.
+
+Sounds that are yours to use but not the app's to ship — a game's jingle, a
+friend's voice — go in `~/.vibescroll/sounds/library/` ("Open my sounds folder"
+under the Sounds section). Every file there is offered for every alert under
+**My sounds**, and stays on that Mac: nothing in it is ever bundled.
 
 A fourth, separate from the alerts, answers *you*: when you send a prompt it
 plays a clip from a folder of your own (`~/.vibescroll/sounds/prompt/`, opened
