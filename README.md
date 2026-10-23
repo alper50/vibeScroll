@@ -102,6 +102,44 @@ For an agent with no hook system, wrap it:
 vibescroll run -- <your command>
 ```
 
+## Subagents
+
+Agents hand work to subagents now, often in the background: the session's own
+turn ends — a `Stop`, exactly like finishing — while the subagents carry on,
+and it wakes when they report back. Read naively that is a session that
+finished, restarted by itself, and finished again: two "done" sounds for one
+piece of work, the first of them false.
+
+Events from inside a subagent carry its id (`agent_id` for Claude Code and
+Codex, `subagent_id` or a parent conversation for Cursor) and are kept apart
+from the session's own (`Subagents`). The session counts them: started,
+heard from, stopped. When its own turn ends with subagents still out it stays
+**working** and reads "Waiting on 3 subagents"; a subagent's tool call never
+flips it back and forth. Once the last subagent is back the session is given 15
+seconds to pick up again — Claude Code wakes within a few — and only if it does
+not is it done, with one "done" sound. A subagent asking permission is waiting
+on you, sound and all. A subagent not heard from for 15 minutes is assumed
+gone, so a missed stop cannot hold a session open for ever.
+
+The notch shows the subagents beside the session count (a branch symbol and a
+number — they are not more sessions), and each row in the session list shows
+its own. `SubagentStart` is a hook vibeScroll did not ask for before; installs
+that predate it are topped up at launch, and a subagent from an older session is
+still noticed at its first tool call.
+
+Codex and Cursor used to map a subagent stopping to the session being done,
+which sounded "done" mid-turn. Fixed with the rest.
+
+A turn an API error ended arrives as `StopFailure`, not `Stop`, with the reason
+in `error`. Without it a session that hit the limit was never seen to stop, and
+its background subagents — dead at the limit, most of them without a word —
+were counted as running for the full fifteen minutes. Now the limit ends the
+session at once and takes its subagents with it, announced as the quota alert
+rather than "done", and only once even though the transcript scan finds the
+same limit again a moment later. Any other API error (overloaded, auth, …)
+leaves the session waiting on you, since retrying is yours to do. A subagent
+whose own turn fails is no longer counted.
+
 ## Sounds
 
 Three alerts, set independently in Settings → General: one when an agent

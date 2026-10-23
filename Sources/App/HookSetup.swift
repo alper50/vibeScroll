@@ -49,6 +49,23 @@ enum HookSetup {
 }
 
 extension HookSetup {
+    /// Adds hooks a newer vibeScroll needs to agents that already have ours —
+    /// `SubagentStart`, for one, without which a background subagent is only
+    /// noticed once it makes its first tool call. Reinstalling is idempotent:
+    /// our entries are replaced, nobody else's are touched.
+    @discardableResult
+    static func upgradeInstalls() -> [AgentKind] {
+        var upgraded: [AgentKind] = []
+        for agent in AgentCatalog.all {
+            guard let spec = AgentHooks.spec(for: agent.kind),
+                  !HookInstaller.missingEventsOnDisk(path: spec.settingsPath, events: spec.events,
+                                                     style: spec.style).isEmpty
+            else { continue }
+            if (try? install(agent.kind)) != nil { upgraded.append(agent.kind) }
+        }
+        return upgraded
+    }
+
     /// Rewrites hooks left pointing at a copy of the app that is no longer there.
     ///
     /// The hook fails open by design — every path exits 0 — so a stale path

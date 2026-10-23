@@ -142,6 +142,21 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
         await pause(0.8)
         save("8-open-tasks")
 
+        // A session whose own turn is over, waiting on three background
+        // subagents, beside one with a subagent still in its turn.
+        var waiting = sessions[0]
+        waiting.subagents = ["a1": now, "a2": now, "a3": now]
+        waiting.mainStoppedAt = now
+        var helper = sessions[1]
+        helper.subagents = ["b1": now]
+        CardController.shared.consider(sessions: [waiting, helper], now: now)
+        notch.select(.sessions)
+        await pause(0.8)
+        save("9-open-subagents")
+        notch.collapse()
+        await pause(1.0)
+        save("9b-collapsed-subagents")
+
         exit(0)
     }
 

@@ -256,6 +256,16 @@
         }
       }
     },
+    "%lld subagents running" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld alt ajan çalışıyor"
+          }
+        }
+      }
+    },
     "%lld this hour." : {
       "localizations" : {
         "tr" : {
@@ -404,6 +414,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu saat 1 hız sınırı"
+          }
+        }
+      }
+    },
+    "1 subagent running" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 alt ajan çalışıyor"
           }
         }
       }
@@ -2802,6 +2822,16 @@
         }
       }
     },
+    "Stopped on an API error (%@)" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API hatasıyla durdu (%@)"
+          }
+        }
+      }
+    },
     "Task finished but the commit failed: %@" : {
       "localizations" : {
         "tr" : {
@@ -3114,6 +3144,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seni bekliyor"
+          }
+        }
+      }
+    },
+    "Waiting on %lld subagents" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld alt ajanı bekliyor"
+          }
+        }
+      }
+    },
+    "Waiting on 1 subagent" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 alt ajanı bekliyor"
           }
         }
       }

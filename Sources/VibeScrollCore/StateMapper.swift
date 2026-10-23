@@ -61,7 +61,10 @@ public enum StateMapper {
             case "SessionStart": return .registered
             case "UserPromptSubmit", "PreToolUse", "PostToolUse": return .working
             case "Notification": return .waiting
-            case "Stop": return .done
+            // StopFailure fires instead of Stop when an API error ended the
+            // turn. Done, unless the store makes it `waiting` — see
+            // `TurnFailure`.
+            case "Stop", "StopFailure": return .done
             // SubagentStop fires when a Task() subagent finishes mid-session —
             // not when the main session is done. Ignoring it (nil = "no state
             // change") avoids a false done→working flicker.
@@ -71,9 +74,12 @@ public enum StateMapper {
         case .codex:
             switch eventName {
             case "SessionStart": return .registered
-            case "UserPromptSubmit", "PreToolUse", "PostToolUse", "SubagentStart": return .working
+            // Subagent events never reach here — see `Subagents`. A subagent
+            // stopping is not the session stopping; mapping it to `.done`
+            // used to sound "done" while the session was still working.
+            case "UserPromptSubmit", "PreToolUse", "PostToolUse": return .working
             case "PermissionRequest": return .waiting
-            case "Stop", "SubagentStop": return .done
+            case "Stop": return .done
             default: return nil
             }
         case .gemini:
@@ -88,7 +94,7 @@ public enum StateMapper {
             switch eventName {
             case "sessionStart": return .registered
             case "beforeSubmitPrompt", "preToolUse", "beforeShellExecution": return .working
-            case "stop", "subagentStop", "sessionEnd": return .done
+            case "stop", "sessionEnd": return .done
             default: return nil
             }
         case .windsurf:

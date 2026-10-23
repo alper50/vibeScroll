@@ -94,8 +94,19 @@ public final class SessionStore {
             byID.removeValue(forKey: event.sessionId)
             return nil
         }
-        guard let state = StateMapper.state(for: event.agentKind, eventName: event.eventName) else {
+        // A subagent's own events are about the subagent, not the session's
+        // turn: they are counted, and never end the session.
+        if let signal = Subagents.signal(for: event) {
+            return applySubagent(signal, event: event, now: now)
+        }
+        guard var state = StateMapper.state(for: event.agentKind, eventName: event.eventName) else {
             return nil
+        }
+        // An API error other than the limit ended the turn: the work did not
+        // finish, and retrying it is up to the user.
+        if TurnFailure.needsYou(event.failure) { state = .waiting }
+        let failureNote = event.failure.map {
+            String(localized: "Stopped on an API error (\($0))")
         }
 
         // Recovered from the transcript's location when the agent reports one
@@ -119,6 +130,22 @@ public final class SessionStore {
         )
 
         if var existing = byID[event.sessionId] {
+            if TurnFailure.isRateLimit(event.failure) {
+                // The account is out: its subagents are dead too, whether or
+                // not each said so. Done now, not after waiting on them.
+                existing.subagents.removeAll()
+                existing.mainStoppedAt = nil
+                existing.subagentsFinishedAt = nil
+            } else if state == .done, !existing.subagents.isEmpty {
+                // Its own turn ended with subagents still out: not done. The
+                // "done" waits until they are back and it has not picked up.
+                state = .working
+                existing.mainStoppedAt = existing.mainStoppedAt ?? now
+            } else {
+                // Its own thread is talking again, or truly finished.
+                existing.mainStoppedAt = nil
+                existing.subagentsFinishedAt = nil
+            }
             if existing.state != state { existing.stateSince = now }
             existing.state = state
             existing.updatedAt = now
@@ -137,7 +164,7 @@ public final class SessionStore {
                 existing.topic = resolvedTopic
                 existing.topicSince = now
             }
-            existing.message = event.message
+            existing.message = failureNote ?? event.message
             byID[event.sessionId] = existing
             return existing
         }
@@ -148,7 +175,7 @@ public final class SessionStore {
             project: event.project,
             workspace: root ?? event.project,
             state: state,
-            message: event.message,
+            message: failureNote ?? event.message,
             model: event.model,
             toolName: event.toolName,
             isInToolCall: inToolCall,
@@ -166,9 +193,122 @@ public final class SessionStore {
 
     /// Demotes stale `done` sessions to `idle`, removes long-idle ones, and
     /// drops active sessions that have gone quiet (agent died without `Stop`).
-    public func prune(now: Date) {
+    /// Applies a subagent's event to the session it belongs to.
+    ///
+    /// The session's state moves only where the subagent's news is the
+    /// user's: one asking permission is waiting on you, and one carrying on
+    /// after that is working again. A finish is never "done" — that belongs
+    /// to the session's own turn.
+    private func applySubagent(_ signal: SubagentSignal, event: AgentEvent, now: Date) -> AgentSession? {
+        var session: AgentSession
+        if let existing = byID[event.sessionId] {
+            session = existing
+        } else {
+            // A stop for a session never seen has nothing to stop.
+            if case .stopped = signal { return nil }
+            session = AgentSession(id: event.sessionId, agentKind: event.agentKind,
+                                   project: event.project, workspace: event.project,
+                                   state: .working, source: .hook, updatedAt: now)
+        }
+        session.updatedAt = now
+        if let project = event.project, session.project == nil { session.project = project }
+
+        switch signal {
+        case .started(let id), .heard(let id):
+            session.subagents[key(for: id, starting: signal == .started(id), in: session)] = now
+            session.subagentsFinishedAt = nil
+            let mapped = StateMapper.state(for: event.agentKind, eventName: event.eventName)
+            if mapped == .waiting {
+                setState(.waiting, on: &session, now: now)
+            } else if session.state != .working {
+                // Back from a permission prompt, or heard after the session
+                // had already been called done — a start that went unseen.
+                if session.state == .done || session.state == .idle {
+                    session.mainStoppedAt = session.mainStoppedAt ?? now
+                }
+                setState(.working, on: &session, now: now)
+            }
+            if case .heard = signal {
+                if let toolName = event.toolName { session.toolName = toolName }
+                session.isInToolCall = StateMapper.isToolCallStart(
+                    for: event.agentKind, eventName: event.eventName)
+                if let message = event.message { session.message = message }
+            }
+        case .stopped(let id):
+            removeSubagent(id, from: &session)
+            if session.subagents.isEmpty, session.mainStoppedAt != nil {
+                session.subagentsFinishedAt = now
+            }
+            // It may have been the one asking: it is gone now, so the session
+            // is not waiting on anybody.
+            if session.state == .waiting { setState(.working, on: &session, now: now) }
+        }
+        byID[event.sessionId] = session
+        return session
+    }
+
+    /// Unnamed subagents are counted, not merged: each start gets a key of
+    /// its own, and a heard event from one reuses the oldest.
+    private func key(for id: String, starting: Bool, in session: AgentSession) -> String {
+        guard id == Subagents.unnamed else { return id }
+        let unnamed = session.subagents.keys.filter { $0.hasPrefix(Subagents.unnamed) }
+        if !starting, let first = unnamed.sorted().first { return first }
+        var n = unnamed.count
+        while session.subagents["\(Subagents.unnamed)#\(n)"] != nil { n += 1 }
+        return "\(Subagents.unnamed)#\(n)"
+    }
+
+    private func removeSubagent(_ id: String, from session: inout AgentSession) {
+        if id == Subagents.unnamed {
+            if let first = session.subagents.keys.filter({ $0.hasPrefix(Subagents.unnamed) }).sorted().first {
+                session.subagents.removeValue(forKey: first)
+            }
+        } else {
+            session.subagents.removeValue(forKey: id)
+        }
+    }
+
+    private func setState(_ state: AgentState, on session: inout AgentSession, now: Date) {
+        guard session.state != state else { return }
+        session.state = state
+        session.stateSince = now
+    }
+
+    /// Advances the clock-driven transitions. Returns the sessions that just
+    /// became done here rather than on an event — the ones whose subagents
+    /// finished and whose own thread did not pick up again — so the caller
+    /// can announce them exactly as it would a `Stop`.
+    @discardableResult
+    public func prune(now: Date) -> [AgentSession] {
+        var finished: [AgentSession] = []
         for id in Array(byID.keys) {
-            guard let session = byID[id] else { continue }
+            guard var session = byID[id] else { continue }
+
+            // A subagent whose stop was missed would otherwise keep the
+            // session working for ever.
+            if !session.subagents.isEmpty {
+                session.subagents = session.subagents.filter {
+                    now.timeIntervalSince($0.value) < Subagents.staleAfter
+                }
+                if session.subagents.isEmpty, session.mainStoppedAt != nil,
+                   session.subagentsFinishedAt == nil {
+                    session.subagentsFinishedAt = now
+                }
+                byID[id] = session
+            }
+            if session.mainStoppedAt != nil, session.subagents.isEmpty,
+               let back = session.subagentsFinishedAt,
+               now.timeIntervalSince(back) >= Subagents.finishGrace {
+                session.mainStoppedAt = nil
+                session.subagentsFinishedAt = nil
+                session.state = .done
+                session.stateSince = now
+                session.updatedAt = now
+                byID[id] = session
+                finished.append(session)
+                continue
+            }
+
             let quiet = now.timeIntervalSince(session.updatedAt)
             switch session.state {
             case .done:
@@ -187,10 +327,15 @@ public final class SessionStore {
                 // Inside a tool call the agent is *meant* to be silent for as
                 // long as the tool takes; only the short window carries the
                 // meaning "died without a Stop".
-                let limit = session.isInToolCall ? staleToolCallAfter : staleActiveAfter
+                // Subagents count as a tool call: the session's own thread
+                // is quiet on purpose while they work.
+                let patient = session.isInToolCall || !session.subagents.isEmpty
+                    || session.mainStoppedAt != nil
+                let limit = patient ? staleToolCallAfter : staleActiveAfter
                 if quiet >= limit { byID.removeValue(forKey: id) }
             }
         }
+        return finished
     }
 
     public var sessions: [AgentSession] { Array(byID.values) }

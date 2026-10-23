@@ -30,12 +30,28 @@ public enum TickerFormatter {
         let label   = agentLabel(for: session.agentKind)
         let project = session.project.map { ($0 as NSString).lastPathComponent } ?? session.id
         let msg: String
-        if let m = session.message, !m.trimmingCharacters(in: .whitespaces).isEmpty {
+        if session.isWaitingOnSubagents, let note = subagentNote(for: session) {
+            msg = note
+        } else if let m = session.message, !m.trimmingCharacters(in: .whitespaces).isEmpty {
             msg = m
         } else {
             msg = session.state.label
         }
         return "\(label) [\(project)] → \(msg)"
+    }
+
+    /// What a session's subagents are doing, or `nil` with none running.
+    /// "Waiting on" once its own turn is over — the honest account of a
+    /// session that has stopped talking but whose work has not stopped.
+    public static func subagentNote(for session: AgentSession) -> String? {
+        let n = session.activeSubagents
+        guard n > 0 else { return nil }
+        if session.isWaitingOnSubagents {
+            return n == 1 ? String(localized: "Waiting on 1 subagent")
+                          : String(localized: "Waiting on \(n) subagents")
+        }
+        return n == 1 ? String(localized: "1 subagent running")
+                      : String(localized: "\(n) subagents running")
     }
 
     /// Compact elapsed label: "5s", "3m", "1h", "1h 4m". Time is passed in

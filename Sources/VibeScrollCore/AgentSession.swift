@@ -58,6 +58,23 @@ public struct AgentSession: Identifiable, Sendable, Equatable {
     /// A wrong number with a currency symbol is worse than no number.
     public var costUSD: Double?
 
+    /// Subagents running under this session, by id, with when each was last
+    /// heard from. See `Subagents`.
+    public var subagents: [String: Date] = [:]
+    /// When the session's own thread ended its turn while subagents were
+    /// still running. Set, the session is not done — its work is not — and
+    /// the "done" waits for them.
+    public var mainStoppedAt: Date?
+    /// When the last of those subagents finished. The session counts as done
+    /// `Subagents.finishGrace` after this, unless its own thread picks up.
+    public var subagentsFinishedAt: Date?
+
+    public var activeSubagents: Int { subagents.count }
+
+    /// Its own turn is over and it is waiting on subagents — what the notch
+    /// and the list say instead of "done".
+    public var isWaitingOnSubagents: Bool { mainStoppedAt != nil && !subagents.isEmpty }
+
     public init(
         id: String,
         agentKind: AgentKind,

@@ -65,16 +65,38 @@ final class AppDaemon: ObservableObject {
             SoundSettings.shared.play(.submitted)
         }
         let before = store.session(id: event.sessionId)?.state
+        // A finished subagent's tokens belong to the session it worked for,
+        // whatever the event does to that session's state.
+        feedSubagentUsage(for: event)
         guard let updated = store.apply(event, now: Date()) else {
-            // Events that map to no state still carry usage — a finished
-            // subagent is the main one, and its tokens belong to the parent.
-            feedSubagentUsage(for: event)
             refresh()
             return
+        }
+        // The last subagent is back while the session's own turn is over: if
+        // nothing more is heard within the grace, that is the end of the work.
+        // Checked at exactly that moment rather than on the next 10-second
+        // prune, so the one "done" is not up to ten seconds late.
+        if updated.subagentsFinishedAt != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Subagents.finishGrace + 0.2) {
+                MainActor.assumeIsolated { AppDaemon.shared.prune() }
+            }
         }
         resolveTitle(for: event)
         resolveModel(for: event)
         feedUsage(for: event)
+        // The turn ended on the account's limit. Said once, as the quota
+        // alert it is — the "done" a plain state change would play is not
+        // what happened.
+        if TurnFailure.isRateLimit(event.failure), event.subagentId == nil {
+            announceRateLimit(sessionId: event.sessionId)
+        }
+        // Its own turn is over but the session is waiting on subagents: the
+        // transcript is not read for a question yet, but the turn's tokens
+        // and any limit error in it still are — waiting must not hide them.
+        if event.agentKind == .claude, event.eventName == "Stop", updated.isWaitingOnSubagents,
+           let path = transcriptPath(for: event) {
+            readClaudeUsage(at: path, creditingSession: event.sessionId)
+        }
 
         // Claude's Stop hook fires identically whether the agent is truly done
         // or just ended its turn by asking the user a question — hold the
@@ -164,6 +186,21 @@ final class AppDaemon: ObservableObject {
     /// stall produced ten error records, of which nine resolved themselves.
     private func reportRateLimit(_ errors: [TranscriptAPIError], sessionId: String) {
         guard errors.contains(where: { $0.kind == .rateLimit && $0.isFinalAttempt }) else { return }
+        announceRateLimit(sessionId: sessionId)
+    }
+
+    /// When each session last told the user it hit the limit. The same limit
+    /// is reported twice — by `StopFailure` as it happens, and again by the
+    /// error records the transcript scan finds after — and is one alert.
+    private var rateLimitAnnounced: [String: Date] = [:]
+    private static let rateLimitQuiet: TimeInterval = 600
+
+    private func announceRateLimit(sessionId: String) {
+        let now = Date()
+        if let last = rateLimitAnnounced[sessionId], now.timeIntervalSince(last) < Self.rateLimitQuiet {
+            return
+        }
+        rateLimitAnnounced[sessionId] = now
         // Same reason as `notifyIfNeeded`: a rate-limited task is put back in
         // line by the runner, which says so itself.
         guard !TaskQueueStore.shared.ownsSession(sessionId) else { return }
@@ -330,6 +367,11 @@ final class AppDaemon: ObservableObject {
                 body: session.message ?? String(localized: "Waiting for you"))
             SoundSettings.shared.play(.waiting)
         case .done:
+            // Ended on the limit a moment ago: that was already said, as the
+            // quota alert. Calling it "finished" too would be wrong twice.
+            if let limited = rateLimitAnnounced[session.id], Date().timeIntervalSince(limited) < 60 {
+                break
+            }
             NotificationManager.shared.notify(
                 title: String(localized: "\(project) finished"),
                 body: String(localized: "Agent completed its turn"))
@@ -340,7 +382,12 @@ final class AppDaemon: ObservableObject {
     }
 
     private func prune() {
-        store.prune(now: Date())
+        // Sessions that became done on the clock — their subagents back and
+        // their own thread quiet — are announced exactly like a `Stop`.
+        let finished = store.prune(now: Date())
+        for session in finished {
+            notifyIfNeeded(before: .working, session: session)
+        }
         let current = store.sorted
         guard current != sessions else {
             // Nothing changed, but time did — and the ambient remarks are about

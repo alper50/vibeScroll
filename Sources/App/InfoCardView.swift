@@ -284,6 +284,21 @@ struct SessionListView: View {
 
             Spacer(minLength: 4)
 
+            // Its subagents, counted. The row stays a working row while they
+            // run, even after the session's own turn has ended.
+            if let note = TickerFormatter.subagentNote(for: session) {
+                HStack(spacing: 2) {
+                    Image(systemName: "arrow.triangle.branch")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text(verbatim: "\(session.activeSubagents)")
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(Color.accentColor)
+                .help(note)
+                .fixedSize()
+            }
+
             // Only Claude and Codex expose a readable transcript, so most rows
             // have no count at all. Shown only once there is something to show:
             // a fresh session reading "0" would look like a stalled one.

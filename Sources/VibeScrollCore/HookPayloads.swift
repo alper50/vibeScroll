@@ -35,8 +35,15 @@ public struct CursorHookPayload: Decodable, Equatable {
     public let toolName: String?
     public let toolInput: ToolActivityInput?
     public let model: HookModelInfo?
+    /// Set on `subagentStart`/`subagentStop`: which subagent.
+    public let subagentId: String?
+    /// Set on events from inside a subagent's own conversation: the session
+    /// it works for. Those events belong to that session, not to a new one.
+    public let parentConversationId: String?
 
     enum CodingKeys: String, CodingKey {
+        case subagentId = "subagent_id"
+        case parentConversationId = "parent_conversation_id"
         case conversationId = "conversation_id"
         case hookEventName = "hook_event_name"
         case workspaceRoots = "workspace_roots"
@@ -55,9 +62,14 @@ public struct CursorHookPayload: Decodable, Equatable {
             eventName: hookEventName, toolName: toolName,
             toolInput: toolInput, explicitMessage: nil
         )
+        // Inside a subagent the conversation is the subagent's own; filed
+        // under its parent, it is the parent's subagent rather than a session
+        // of its own in the list.
+        let parent = parentConversationId.flatMap { $0.isEmpty || $0 == conversationId ? nil : $0 }
         return AgentEvent(
-            sessionId: conversationId, agentKind: .cursor, eventName: hookEventName,
+            sessionId: parent ?? conversationId, agentKind: .cursor, eventName: hookEventName,
             project: workspaceRoots?.first, message: context, model: model?.displayName,
+            subagentId: subagentId ?? (parent != nil ? conversationId : nil),
             toolName: toolName, toolTarget: toolInput?.target, timestamp: now
         )
     }

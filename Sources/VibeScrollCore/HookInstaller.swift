@@ -24,7 +24,8 @@ public enum HookInstallerError: LocalizedError, Equatable {
 /// install is idempotent and foreign hooks are never touched.
 public enum HookInstaller {
     public static let events = [
-        "SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop", "SubagentStop",
+        "SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop", "StopFailure",
+        "SubagentStart", "SubagentStop",
     ]
 
     public static func defaultSettingsPath() -> String {
@@ -309,6 +310,20 @@ public enum HookInstaller {
             if isInstalledOnDisk(path: path, events: events, style: style) {
                 try? FileManager.default.removeItem(atPath: path)
             }
+        }
+    }
+
+    /// Events a current spec asks for that an existing install does not have
+    /// — a hook added in a later version. Empty when nothing is installed:
+    /// installing is the user's choice; filling in an install they made is
+    /// keeping it working.
+    public static func missingEventsOnDisk(path: String, events: [String], style: HookStyle) -> [String] {
+        guard isInstalledOnDisk(path: path, events: events, style: style) else { return [] }
+        switch style {
+        case .opencodePlugin, .piExtension:
+            return []   // one file, rewritten whole by the installer
+        default:
+            return events.filter { !isInstalledOnDisk(path: path, events: [$0], style: style) }
         }
     }
 

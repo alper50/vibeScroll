@@ -93,8 +93,9 @@ struct NotchIslandView: View {
     /// frame takes no room in a stack, so a wing with nothing to show used to
     /// vanish from the row and the other slid half a wing towards the middle —
     /// straight behind the camera.
-    private func wingSlot<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        ZStack {
+    private func wingSlot<Content: View>(alignment: Alignment = .center,
+                                         @ViewBuilder _ content: () -> Content) -> some View {
+        ZStack(alignment: alignment) {
             Color.clear
             content()
         }
@@ -109,7 +110,10 @@ struct NotchIslandView: View {
 
             Color.clear.frame(width: notch.notchWidth, height: top)
 
-            wingSlot { agents }
+            // Hugging the notch rather than centred: with subagents counted
+            // too the row is nearly the wing's width, and centred it ran off
+            // the outer edge.
+            wingSlot(alignment: .leading) { agents.padding(.leading, 4) }
                 .opacity(model.hasRightContent || model.state == .expanded ? 1 : 0)
         }
         .padding(.horizontal, NotchLayout.edgeInset)
@@ -151,12 +155,12 @@ struct NotchIslandView: View {
     @ViewBuilder
     private var agents: some View {
         if let summary = model.agents {
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 if let icon = AgentIcon.image(for: summary.leader) {
                     Image(nsImage: icon)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 16, height: 16)
                         // No ring to carry the card's dot: it rides here.
                         .overlay(alignment: .topTrailing) {
                             unreadDot(on: model.inbox.hasUnread && !model.showsQuota)
@@ -172,10 +176,29 @@ struct NotchIslandView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(summary.waiting > 0 ? Color.orange : .white)
+                // Subagents, apart from the count: three of them are still
+                // one session's work.
+                if summary.subagents > 0 {
+                    HStack(spacing: 1) {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 8, weight: .bold))
+                        Text(verbatim: "\(summary.subagents)")
+                            .font(.system(size: 10, weight: .semibold))
+                            .monospacedDigit()
+                    }
+                    .foregroundStyle(.white.opacity(0.6))
+                    .transition(.opacity)
+                }
             }
+            // Its natural width: squeezed to the slot, SwiftUI clipped the
+            // last digit rather than say less.
+            .fixedSize()
             .help(Text(verbatim: summary.breakdown
                 .map { "\(TickerFormatter.agentLabel(for: $0.kind)) \($0.count)" }
-                .joined(separator: " \u{00B7} ")))
+                .joined(separator: " \u{00B7} ")
+                + (summary.subagents > 0
+                   ? " \u{00B7} " + String(localized: "\(summary.subagents) subagents running") : "")))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: summary.subagents)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: summary.leader)
         }
     }

@@ -40,12 +40,14 @@ public enum AgentHooks {
         case .claude:
             return AgentHookSpec(
                 kind: .claude, style: .claudeNested,
-                events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop", "SubagentStop", "SessionEnd"],
+                events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop",
+                         "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd"],
                 settingsPath: home + "/.claude/settings.json")
         case .codex:
             return AgentHookSpec(
                 kind: .codex, style: .claudeNested,
-                events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "Stop", "SubagentStop"],
+                events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "Stop",
+                         "SubagentStart", "SubagentStop"],
                 settingsPath: home + "/.codex/hooks.json")
         case .gemini:
             return AgentHookSpec(
@@ -55,7 +57,8 @@ public enum AgentHooks {
         case .cursor:
             return AgentHookSpec(
                 kind: .cursor, style: .cursorFlat,
-                events: ["sessionStart", "beforeSubmitPrompt", "preToolUse", "stop", "subagentStop", "sessionEnd"],
+                events: ["sessionStart", "beforeSubmitPrompt", "preToolUse", "stop",
+                         "subagentStart", "subagentStop", "sessionEnd"],
                 settingsPath: home + "/.cursor/hooks.json")
         case .windsurf:
             return AgentHookSpec(

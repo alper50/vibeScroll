@@ -40,6 +40,9 @@ public struct AgentEvent: Codable, Sendable, Equatable {
     public var terminalFocusURL: String?
     /// Bundle id of the app hosting this session (see `TerminalInfo.Captured`).
     public var hostBundleID: String?
+    /// Why the turn ended, when an error ended it: Claude Code's `StopFailure`
+    /// carries `rate_limit`, `overloaded`, `authentication_failed` and so on.
+    public var failure: String?
     public var timestamp: Date
 
     public init(
@@ -57,6 +60,7 @@ public struct AgentEvent: Codable, Sendable, Equatable {
         terminalTTY: String? = nil,
         terminalFocusURL: String? = nil,
         hostBundleID: String? = nil,
+        failure: String? = nil,
         timestamp: Date
     ) {
         self.sessionId = sessionId
@@ -73,6 +77,7 @@ public struct AgentEvent: Codable, Sendable, Equatable {
         self.terminalTTY = terminalTTY
         self.terminalFocusURL = terminalFocusURL
         self.hostBundleID = hostBundleID
+        self.failure = failure
         self.timestamp = timestamp
     }
 }

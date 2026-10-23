@@ -47,6 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // disconnects every one of them. Repaired before anything else runs, so
         // the first event after a move is already reaching us.
         let repaired = HookSetup.repairMovedInstalls()
+        // Quietly: these are the user's own installs gaining an event, not
+        // anything they need to act on.
+        HookSetup.upgradeInstalls()
         if !repaired.isEmpty {
             let names = repaired.map(TickerFormatter.agentLabel(for:)).joined(separator: ", ")
             NotificationManager.shared.notify(

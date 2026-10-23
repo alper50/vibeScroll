@@ -104,11 +104,15 @@ public enum NotchLayout {
         /// Every running or waiting session, whichever agent.
         public let active: Int
         public let waiting: Int
+        /// Subagents running under those sessions, all agents together. Not
+        /// part of `active`: three subagents are still one session's work.
+        public let subagents: Int
         /// Sessions per agent, most first, for the tooltip.
         public let breakdown: [(kind: AgentKind, count: Int)]
 
         public static func == (a: Self, b: Self) -> Bool {
             a.leader == b.leader && a.active == b.active && a.waiting == b.waiting
+                && a.subagents == b.subagents
                 && a.breakdown.map(\.kind) == b.breakdown.map(\.kind)
                 && a.breakdown.map(\.count) == b.breakdown.map(\.count)
         }
@@ -138,6 +142,7 @@ public enum NotchLayout {
             leader: ranked[0],
             active: live.count,
             waiting: live.filter { $0.state == .waiting }.count,
+            subagents: live.reduce(0) { $0 + $1.activeSubagents },
             breakdown: ranked.map { ($0, counts[$0]!) })
     }
 
