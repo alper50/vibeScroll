@@ -176,12 +176,12 @@
         }
       }
     },
-    "%lld clips in your folder; each prompt plays one at random, never the same one twice in a row." : {
+    "%lld clips in this folder; one plays at random each time, never the same one twice in a row." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Klasöründe %lld klip var; her prompt'ta biri rastgele çalar, aynısı art arda iki kez çalmaz."
+            "value" : "Bu klasörde %lld ses var; her seferinde rastgele biri çalar, aynısı art arda iki kez çalmaz."
           }
         }
       }
@@ -388,12 +388,12 @@
         }
       }
     },
-    "1 clip in your folder; every prompt plays it. Add more for variety." : {
+    "1 clip in this folder; it plays every time. Add more for variety." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Klasöründe 1 klip var; her prompt'ta o çalar. Çeşitlilik için birkaç tane daha ekle."
+            "value" : "Bu klasörde 1 ses var; her seferinde o çalar. Çeşitlilik için daha fazla ekle."
           }
         }
       }
@@ -2952,6 +2952,16 @@
         }
       }
     },
+    "This folder is empty. Drop sound clips into it — the folder button opens it — and one of them plays at random each time." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu klasör boş. İçine ses dosyaları at — klasör butonu onu açar — ve her seferinde rastgele biri çalsın."
+          }
+        }
+      }
+    },
     "This task is still running." : {
       "localizations" : {
         "tr" : {
@@ -3094,6 +3104,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu yol kullanılıyor."
+          }
+        }
+      }
+    },
+    "Valorant sounds" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valorant sesleri"
           }
         }
       }
@@ -3416,16 +3436,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajanın durdu"
-          }
-        }
-      }
-    },
-    "Your folder is empty. Drop sound clips into it — your own voice works best — and each prompt plays one of them at random." : {
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Klasörün boş. İçine ses klipleri bırak — en iyisi kendi sesin — her prompt'ta biri rastgele çalar."
           }
         }
       }

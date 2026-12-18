@@ -44,10 +44,13 @@ final class SoundSettings: ObservableObject {
             }
         }
 
-        /// Whether this event plays the user's own clips rather than the
-        /// alert sounds. Kept apart on purpose: an acknowledgement that
-        /// sounded like "done" would read as the agent finishing.
-        var usesClipFolder: Bool { self == .submitted }
+        /// The folder `randomFromFolder` draws from for this event. One per
+        /// event rather than one shared, so "done" and "needs input" stay
+        /// tellable apart even when both are random. `prompt` predates the
+        /// others and keeps its name so clips already there still count.
+        var clipFolderName: String {
+            self == .submitted ? "prompt" : rawValue
+        }
 
         var defaultsKey: String { "vibescroll.sound.\(rawValue)" }
 
@@ -73,6 +76,9 @@ final class SoundSettings: ObservableObject {
     /// Bundled sounds this build can actually load, filtered the same way: a
     /// resource missing from the bundle must not appear as a dead option.
     let availableBundledNames: [String]
+    /// The bundled Valorant clips, kept out of `availableBundledNames` so the
+    /// picker can list them under their own heading.
+    let availableValorantNames: [String]
 
     /// Several agents finishing at once would otherwise overlap into noise,
     /// so a burst is merged into one sound — see `SoundGate`. The window is
@@ -83,7 +89,9 @@ final class SoundSettings: ObservableObject {
 
     private init() {
         availableSystemNames = SoundSelection.systemNames.filter { NSSound(named: $0) != nil }
-        availableBundledNames = SoundSelection.bundledNames.filter { NSSound(named: $0) != nil }
+        let bundled = SoundSelection.bundledNames.filter { NSSound(named: $0) != nil }
+        availableBundledNames = bundled.filter { !SoundSelection.valorantNames.contains($0) }
+        availableValorantNames = bundled.filter { SoundSelection.valorantNames.contains($0) }
         var loaded: [Event: SoundSelection] = [:]
         for event in Event.allCases {
             let stored = UserDefaults.standard.string(forKey: event.defaultsKey)
@@ -109,7 +117,7 @@ final class SoundSettings: ObservableObject {
         case .playNow:
             pendingWork?.cancel()
             pendingWork = nil
-            preview(selection(for: event))
+            preview(selection(for: event), for: event)
         case .playAt(let date):
             // One timer however many join the burst: the gate keeps only the
             // most important, and that is what is read when it fires.
@@ -121,7 +129,7 @@ final class SoundSettings: ObservableObject {
                     guard let priority = self.gate.firePending(now: Date()),
                           let held = Event.allCases.first(where: { $0.priority == priority })
                     else { return }
-                    self.preview(self.selection(for: held))
+                    self.preview(self.selection(for: held), for: held)
                 }
             }
             pendingWork = work
@@ -133,9 +141,10 @@ final class SoundSettings: ObservableObject {
     }
 
     /// Plays a selection immediately, bypassing the throttle. Used by the
-    /// Settings preview button, which must respond to every click.
-    func preview(_ selection: SoundSelection) {
-        guard let sound = makeSound(selection) else { return }
+    /// Settings preview button, which must respond to every click. `event`
+    /// says whose folder a `randomFromFolder` selection draws from.
+    func preview(_ selection: SoundSelection, for event: Event) {
+        guard let sound = makeSound(selection, for: event) else { return }
         playing?.stop()   // restart rather than overlap when clicked repeatedly
         sound.stop()
         sound.play()
@@ -147,7 +156,7 @@ final class SoundSettings: ObservableObject {
     /// released mid-play stops — a custom sound could be cut off a moment in.
     private var playing: NSSound?
 
-    private func makeSound(_ selection: SoundSelection) -> NSSound? {
+    private func makeSound(_ selection: SoundSelection, for event: Event) -> NSSound? {
         switch selection {
         case .silent:
             return nil
@@ -161,33 +170,35 @@ final class SoundSettings: ObservableObject {
             // on first use and a file removed later still plays this session.
             return NSSound(contentsOf: url, byReference: false)
         case .randomFromFolder:
-            guard let clip = nextClip() else { return nil }
-            return NSSound(contentsOf: Self.clipsDirectory.appendingPathComponent(clip),
+            guard let clip = nextClip(for: event) else { return nil }
+            return NSSound(contentsOf: Self.clipsDirectory(for: event).appendingPathComponent(clip),
                            byReference: false)
         }
     }
 
     // MARK: - A folder of clips
 
-    /// Where the prompt acknowledgements live: drop clips in and each prompt
-    /// plays one of them. Read at play time, so a clip added or removed
-    /// counts from the next prompt with nothing to reload.
-    static var clipsDirectory: URL {
-        soundsDirectory.appendingPathComponent("prompt", isDirectory: true)
+    /// Where an event's clips live: drop clips in and each time the event
+    /// fires one of them plays. Read at play time, so a clip added or removed
+    /// counts from the next time with nothing to reload.
+    static func clipsDirectory(for event: Event) -> URL {
+        soundsDirectory.appendingPathComponent(event.clipFolderName, isDirectory: true)
     }
 
-    private var lastClip: String?
+    /// The clip each event played last, so none repeats itself back to back.
+    private var lastClip: [Event: String] = [:]
 
-    /// The clips there now.
-    func clips() -> [String] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.clipsDirectory.path)) ?? []
+    /// The clips in an event's folder now.
+    func clips(for event: Event) -> [String] {
+        let path = Self.clipsDirectory(for: event).path
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
         return SoundSelection.clips(in: names)
     }
 
-    private func nextClip() -> String? {
-        let clip = SoundSelection.pickClip(from: clips(), after: lastClip,
+    private func nextClip(for event: Event) -> String? {
+        let clip = SoundSelection.pickClip(from: clips(for: event), after: lastClip[event],
                                            sample: Double.random(in: 0..<1))
-        if clip != nil { lastClip = clip }
+        if clip != nil { lastClip[event] = clip }
         return clip
     }
 
@@ -215,11 +226,11 @@ final class SoundSettings: ObservableObject {
         NSWorkspace.shared.open(Self.libraryDirectory)
     }
 
-    /// Opens the folder in Finder, creating it the first time.
-    func revealClipsFolder() {
-        try? FileManager.default.createDirectory(at: Self.clipsDirectory,
-                                                 withIntermediateDirectories: true)
-        NSWorkspace.shared.open(Self.clipsDirectory)
+    /// Opens an event's clip folder in Finder, creating it the first time.
+    func revealClipsFolder(for event: Event) {
+        let folder = Self.clipsDirectory(for: event)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
     }
 
     // MARK: - Custom files
@@ -269,10 +280,13 @@ final class SoundSettings: ObservableObject {
     private func removeStaleCustomFiles(for event: Event, keeping keep: URL) {
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(
-            at: Self.soundsDirectory, includingPropertiesForKeys: nil) else { return }
+            at: Self.soundsDirectory, includingPropertiesForKeys: [.isDirectoryKey]) else { return }
         for entry in entries
         where entry.deletingPathExtension().lastPathComponent == event.rawValue
-            && entry != keep {
+            && entry != keep
+            // The event's clip folder shares its name (`done/` beside
+            // `done.wav`); a stale-file sweep must never take a folder with it.
+            && (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true {
             try? fm.removeItem(at: entry)
         }
     }

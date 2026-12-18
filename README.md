@@ -149,22 +149,28 @@ with the app, or pointed at a file of your own. The defaults are all bundled and
 distinct on purpose — Fart 1 when an agent finishes, Fart 3 when it needs input,
 Fart 4 when quota runs out — so the three are tellable apart without looking.
 They apply only until a sound is picked; a stored choice always wins. The
-bundled set is the four farts, a lamb bleating ("Kuzu" in Turkish) and three
-Mario clips — see NOTICE.md for where each came from.
+bundled set is the four farts, a lamb bleating ("Kuzu" in Turkish), three
+Mario clips and thirteen Valorant voice lines, which the picker lists under
+their own *Valorant sounds* heading — see NOTICE.md for where each came from.
 
 Sounds that are yours to use but not the app's to ship — a game's jingle, a
 friend's voice — go in `~/.vibescroll/sounds/library/` ("Open my sounds folder"
 under the Sounds section). Every file there is offered for every alert under
 **My sounds**, and stays on that Mac: nothing in it is ever bundled.
 
-A fourth, separate from the alerts, answers *you*: when you send a prompt it
-plays a clip from a folder of your own (`~/.vibescroll/sounds/prompt/`, opened
-from the folder button beside it) — a different one each time and never the
-same one twice in a row, the way a game unit answers each order with one of
-several lines. Record yourself saying "Yaparım!" and drop it in; that is the
-point. It never draws from the alert sounds, so it cannot be mistaken for an
-agent finishing, and nothing is shipped for it, so there is nothing to license.
-An empty folder is silence. (A system text-to-speech voice was tried first and
+A fourth answers *you*: when you send a prompt it plays, by default, a clip
+from a folder of your own (`~/.vibescroll/sounds/prompt/`, opened from the
+folder button beside it) — a different one each time and never the same one
+twice in a row, the way a game unit answers each order with one of several
+lines. Record yourself saying "Yaparım!" and drop it in; that is the point.
+An empty folder is silence.
+
+All four rows offer the same sources: *Random from my folder*, the macOS set,
+the bundled sounds, the Valorant lines, **My sounds**, or a file picked with
+*Choose…*. Each event has its own folder for the random choice —
+`prompt/`, `done/`, `waiting/` and `quota/` under `~/.vibescroll/sounds/` — so
+two random alerts still sound different from each other; each row's folder
+button opens its own. (A system text-to-speech voice was tried first and
 dropped: it sounded like a screen reader, which is neither convincing nor
 funny.) Prompts the task queue sends itself
 are not acknowledged. Recognising a prompt is `PromptSubmit`, per agent:

@@ -358,8 +358,8 @@ struct SoundsSection: View {
         Section {
             ForEach(SoundSettings.Event.allCases, id: \.self) { event in
                 LabeledContent(event.title) { controls(for: event) }
-                if event.usesClipFolder, sounds.selection(for: event) == .randomFromFolder {
-                    clipFolderNote
+                if sounds.selection(for: event) == .randomFromFolder {
+                    clipFolderNote(for: event)
                 }
             }
             if let error {
@@ -381,37 +381,44 @@ struct SoundsSection: View {
     @ViewBuilder
     private func controls(for event: SoundSettings.Event) -> some View {
         let current = sounds.selection(for: event)
-        let library = event.usesClipFolder ? [] : sounds.librarySounds()
+        let library = sounds.librarySounds()
         HStack(spacing: 6) {
+            // Every event offers every source — its own clip folder, the
+            // system set, ours, and the user's library — so any sound can be
+            // used for anything.
             Picker("", selection: binding(for: event)) {
                 Text("None").tag(SoundSelection.silent)
+                Text(SoundSelection.randomFromFolder.displayName).tag(SoundSelection.randomFromFolder)
                 Divider()
-                if event.usesClipFolder {
-                    // Its own source and only that: an acknowledgement drawn
-                    // from the alert sounds would sound like an alert.
-                    Text(SoundSelection.randomFromFolder.displayName).tag(SoundSelection.randomFromFolder)
-                } else {
-                    ForEach(sounds.availableSystemNames, id: \.self) { name in
-                        Text(name).tag(SoundSelection.system(name))
+                ForEach(sounds.availableSystemNames, id: \.self) { name in
+                    Text(name).tag(SoundSelection.system(name))
+                }
+                // Ours, in their own group: `NSSound` resolves them the
+                // same way, but they are not part of the set macOS ships
+                // and the picker should not imply that they are.
+                if !sounds.availableBundledNames.isEmpty {
+                    Divider()
+                    ForEach(sounds.availableBundledNames, id: \.self) { name in
+                        Text(SoundSelection.bundled(name).displayName)
+                            .tag(SoundSelection.bundled(name))
                     }
-                    // Ours, in their own group: `NSSound` resolves them the
-                    // same way, but they are not part of the set macOS ships
-                    // and the picker should not imply that they are.
-                    if !sounds.availableBundledNames.isEmpty {
-                        Divider()
-                        ForEach(sounds.availableBundledNames, id: \.self) { name in
+                }
+                if !sounds.availableValorantNames.isEmpty {
+                    Divider()
+                    Section("Valorant sounds") {
+                        ForEach(sounds.availableValorantNames, id: \.self) { name in
                             Text(SoundSelection.bundled(name).displayName)
                                 .tag(SoundSelection.bundled(name))
                         }
                     }
-                    // The user's library, last and apart: theirs, not ours.
-                    if !library.isEmpty {
-                        Divider()
-                        Section("My sounds") {
-                            ForEach(library, id: \.self) { url in
-                                Text(SoundSelection.custom(url).displayName)
-                                    .tag(SoundSelection.custom(url))
-                            }
+                }
+                // The user's library, last and apart: theirs, not ours.
+                if !library.isEmpty {
+                    Divider()
+                    Section("My sounds") {
+                        ForEach(library, id: \.self) { url in
+                            Text(SoundSelection.custom(url).displayName)
+                                .tag(SoundSelection.custom(url))
                         }
                     }
                 }
@@ -428,23 +435,21 @@ struct SoundsSection: View {
             .frame(width: 132)
 
             Button {
-                sounds.preview(current)
+                sounds.preview(current, for: event)
             } label: {
                 Image(systemName: "play.circle")
             }
             .buttonStyle(.borderless)
-            .disabled(current == .silent || (current == .randomFromFolder && sounds.clips().isEmpty))
+            .disabled(current == .silent || (current == .randomFromFolder && sounds.clips(for: event).isEmpty))
             .help("Preview")
 
-            if event.usesClipFolder {
-                Button {
-                    sounds.revealClipsFolder()
-                } label: {
-                    Image(systemName: "folder")
-                }
-                .buttonStyle(.borderless)
-                .help("Open the folder of clips")
+            Button {
+                sounds.revealClipsFolder(for: event)
+            } label: {
+                Image(systemName: "folder")
             }
+            .buttonStyle(.borderless)
+            .help("Open the folder of clips")
 
             Button("Choose\u{2026}") { chooseFile(for: event) }
                 .help("Use your own sound file")
@@ -454,16 +459,16 @@ struct SoundsSection: View {
     /// How many clips the folder holds, or how to fill it. Read from disk on
     /// each draw — a folder of a few files — so it is current whenever the
     /// window is looked at.
-    private var clipFolderNote: some View {
-        let count = sounds.clips().count
+    private func clipFolderNote(for event: SoundSettings.Event) -> some View {
+        let count = sounds.clips(for: event).count
         let note: String
         switch count {
         case 0:
-            note = String(localized: "Your folder is empty. Drop sound clips into it — your own voice works best — and each prompt plays one of them at random.")
+            note = String(localized: "This folder is empty. Drop sound clips into it — the folder button opens it — and one of them plays at random each time.")
         case 1:
-            note = String(localized: "1 clip in your folder; every prompt plays it. Add more for variety.")
+            note = String(localized: "1 clip in this folder; it plays every time. Add more for variety.")
         default:
-            note = String(localized: "\(count) clips in your folder; each prompt plays one at random, never the same one twice in a row.")
+            note = String(localized: "\(count) clips in this folder; one plays at random each time, never the same one twice in a row.")
         }
         return Text(note)
             .font(.caption)

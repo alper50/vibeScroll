@@ -75,6 +75,14 @@ domain** — no attribution, no share-alike. The one CC0 bleat on Commons was
 passed over because it peaks at 4% of full scale, and raising it to an audible
 level raised its background hiss with it. Cut by the same script.
 
+`Mario 1-3.wav` and `Valorant 1-13.wav` were supplied by the repository owner
+and have no public source to rebuild from; the committed files are their
+source. They are game audio whose rights belong to their publishers (Nintendo
+and Riot Games respectively), not to this project and not under any licence
+granted here. Fine for personal use; before distributing a build, move them to
+the per-user library (`~/.vibescroll/sounds/library/`) instead of the bundle.
+The Valorant clips are listed under their own heading in the sound picker.
+
 ## What was deliberately left behind
 
 **Not wanted:** the pet sprite system, the pet gallery and its mirrored

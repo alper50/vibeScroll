@@ -43,7 +43,13 @@ public enum SoundSelection: Equatable, Hashable, Sendable {
     /// Four lengths rather than four takes of the same thing — 0.26s and 1.77s
     /// are different alerts, and which one suits depends on how often it fires.
     public static let bundledNames = ["Fart 1", "Fart 2", "Fart 3", "Fart 4", "Lamb",
-                                      "Mario 1", "Mario 2", "Mario 3"]
+                                      "Mario 1", "Mario 2", "Mario 3"] + valorantNames
+
+    /// Valorant voice lines, supplied by the repository owner like the Mario
+    /// clips. Part of `bundledNames` — they ship and resolve the same way —
+    /// but the picker lists them under their own heading, since thirteen
+    /// numbered clips mixed into the rest would bury it.
+    public static let valorantNames = (1...13).map { "Valorant \($0)" }
 
     /// File types a clip in the folder may be. Whatever `NSSound` plays;
     /// anything else in the folder — a stray `.DS_Store`, a note — is ignored.

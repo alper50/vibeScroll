@@ -139,4 +139,16 @@ final class SoundSelectionTests: XCTestCase {
                        "with one line, repeating it beats saying nothing")
         XCTAssertNil(SoundSelection.pickClip(from: [], after: nil, sample: 0.3))
     }
+
+    func testValorantClipsAreBundledAndSurviveTheRoundTrip() {
+        XCTAssertEqual(SoundSelection.valorantNames.count, 13)
+        XCTAssertEqual(SoundSelection.valorantNames.first, "Valorant 1")
+        XCTAssertEqual(SoundSelection.valorantNames.last, "Valorant 13")
+        for name in SoundSelection.valorantNames {
+            XCTAssertTrue(SoundSelection.bundledNames.contains(name))
+            XCTAssertEqual(SoundSelection.decode(SoundSelection.bundled(name).encoded), .bundled(name))
+        }
+        XCTAssertEqual(Set(SoundSelection.bundledNames).count, SoundSelection.bundledNames.count,
+                       "a name listed twice would show up twice in the picker")
+    }
 }
