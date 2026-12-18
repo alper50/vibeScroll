@@ -295,7 +295,18 @@ final class AppDaemon: ObservableObject {
         }
     }
 
+    /// Antigravity's titles come from its own conversation database rather
+    /// than a transcript. One small indexed query, but hook events arrive
+    /// several a second, so it is throttled; and it is asked again after a
+    /// title is found, because Antigravity names a conversation a moment
+    /// after it starts and may rename it as it goes.
+    private let antigravityTitleThrottle = PerKeyThrottle(interval: 15)
+
     private func resolveTitle(for event: AgentEvent) {
+        if event.agentKind == .antigravity {
+            resolveAntigravityTitle(for: event)
+            return
+        }
         // A title, once resolved, is stable — stop re-reading the transcript
         // head on every subsequent event of the same session.
         guard store.session(id: event.sessionId)?.title == nil else { return }
@@ -306,6 +317,19 @@ final class AppDaemon: ObservableObject {
             await MainActor.run { [weak self] in
                 self?.store.updateTitle(id: sessionId, title: title)
                 self?.refresh()
+            }
+        }
+    }
+
+    private func resolveAntigravityTitle(for event: AgentEvent) {
+        let sessionId = event.sessionId
+        guard antigravityTitleThrottle.shouldRun(sessionId, now: Date()) else { return }
+        Task.detached(priority: .utility) { [weak self] in
+            guard let title = AntigravityConversations.title(conversationId: sessionId) else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.store.session(id: sessionId)?.title != title else { return }
+                self.store.updateTitle(id: sessionId, title: title)
+                self.refresh()
             }
         }
     }
@@ -359,7 +383,7 @@ final class AppDaemon: ObservableObject {
         // failed, none of which a state transition can tell apart. Alerting
         // here as well would report every task twice.
         guard !TaskQueueStore.shared.ownsSession(session.id) else { return }
-        let project = session.project.map(ProjectPath.displayName) ?? session.id
+        let project = session.displayName ?? TickerFormatter.agentLabel(for: session.agentKind)
         switch session.state {
         case .waiting:
             NotificationManager.shared.notify(

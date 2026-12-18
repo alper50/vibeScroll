@@ -75,6 +75,103 @@ final class DisplayStyleTests: XCTestCase {
         XCTAssertEqual(summary?.breakdown.map(\.kind), [.cursor, .claude])
     }
 
+    func testEachAgentGetsItsOwnChipAndCount() {
+        let summary = NotchLayout.agentSummary(for: [
+            session("1", .claude, .working, at: 1),
+            session("2", .antigravity, .waiting, at: 2),
+        ])!
+        let wing = NotchLayout.agentWing(for: summary)
+        XCTAssertEqual(wing.chips.map(\.kind), [.antigravity, .claude],
+                       "one of each, not \"2\" under whichever spoke last")
+        XCTAssertEqual(wing.chips.map(\.count), [1, 1])
+        XCTAssertEqual(wing.chips.map(\.waiting), [1, 0], "the waiting one is marked on its own chip")
+        XCTAssertEqual(wing.overflow, 0)
+    }
+
+    func testMoreAgentsThanChipsFoldIntoPlusN() {
+        let summary = NotchLayout.agentSummary(for: [
+            session("1", .claude, .working, at: 1),
+            session("2", .claude, .working, at: 1),
+            session("3", .codex, .working, at: 3),
+            session("4", .gemini, .working, at: 2),
+            session("5", .antigravity, .working, at: 1),
+            session("6", .antigravity, .working, at: 1),
+        ])!
+        let wing = NotchLayout.agentWing(for: summary)
+        XCTAssertEqual(wing.chips.count, NotchLayout.maxAgentChips - 1)
+        XCTAssertEqual(wing.chips.map(\.kind), [.antigravity, .claude])
+        XCTAssertEqual(wing.overflow, 2, "Codex and Gemini, one session each")
+        XCTAssertEqual(wing.chips.reduce(0) { $0 + $1.count } + wing.overflow, summary.active,
+                       "every live session is counted somewhere")
+    }
+
+    func testTheWingFitsItsContentWithNoSpareBlack() {
+        func wing(_ kinds: [AgentKind], subagents: Int = 0) -> NotchLayout.AgentWing {
+            NotchLayout.AgentWing(
+                chips: kinds.map { NotchLayout.AgentCount(kind: $0, count: 1, waiting: 0, subagents: subagents) })
+        }
+        XCTAssertEqual(NotchLayout.agentWingGrowth(nil), 0)
+        let one = NotchLayout.agentWingGrowth(wing([.claude]))
+        XCTAssertLessThan(one, 0, "one chip is narrower than the wing: it draws in to it")
+        XCTAssertEqual(NotchLayout.wing + one,
+                       NotchLayout.agentWingWidth(wing([.claude])) + NotchLayout.AgentChip.trailingMargin,
+                       "the same margin past the chip as past two")
+        XCTAssertLessThan(NotchLayout.quotaWingGrowth, 0, "the ring draws its wing in too")
+        XCTAssertEqual(NotchLayout.wing + NotchLayout.quotaWingGrowth,
+                       NotchLayout.AgentChip.inset + NotchLayout.quotaRingSize
+                           + NotchLayout.AgentChip.trailingMargin)
+        XCTAssertEqual(NotchLayout.wingInset(state: .expanded, hasContent: true, growth: one), 0,
+                       "a drawn-in wing still opens to the full width")
+        XCTAssertLessThan(NotchLayout.wingInset(state: .collapsed, hasContent: true, growth: one),
+                          NotchLayout.wingInset(state: .collapsed, hasContent: false),
+                          "drawn in, but not folded away")
+        let two = NotchLayout.agentWingGrowth(wing([.claude, .antigravity]))
+        let three = NotchLayout.agentWingGrowth(wing([.claude, .antigravity, .gemini], subagents: 3))
+        XCTAssertGreaterThan(two, 0)
+        XCTAssertGreaterThan(three, two)
+        XCTAssertLessThanOrEqual(three, NotchLayout.maxAgentWingGrowth,
+                                 "three chips with subagents each still fit the window")
+        XCTAssertEqual(NotchLayout.agentWingWidth(wing([.claude, .antigravity, .gemini], subagents: 3))
+                       + NotchLayout.AgentChip.trailingMargin - NotchLayout.wing, three,
+                       "the widest common case is not clipped by the cap")
+    }
+
+    func testSubagentsStayWithTheAgentTheyBelongTo() {
+        func live(_ id: String, _ kind: AgentKind, subagents: Int) -> AgentSession {
+            var s = session(id, kind, .working, at: 1)
+            s.subagents = Dictionary(uniqueKeysWithValues: (0..<subagents).map { ("\(id)-\($0)", Date()) })
+            return s
+        }
+        let summary = NotchLayout.agentSummary(for: [
+            live("1", .claude, subagents: 2),
+            live("2", .claude, subagents: 1),
+            live("3", .antigravity, subagents: 0),
+        ])!
+        let wing = NotchLayout.agentWing(for: summary)
+        XCTAssertEqual(wing.chips.map(\.kind), [.claude, .antigravity])
+        XCTAssertEqual(wing.chips.map(\.subagents), [3, 0],
+                       "Claude's subagents on Claude's chip, none on Antigravity's")
+        XCTAssertEqual(summary.subagents, 3)
+        XCTAssertGreaterThan(NotchLayout.AgentChip.width(count: 1, subagents: 3),
+                             NotchLayout.AgentChip.width(count: 1),
+                             "a chip carrying subagents is wider by exactly that")
+    }
+
+    func testAGrownWingPushesItsSideOut() {
+        let pop = NotchLayout.openOutset
+        XCTAssertEqual(NotchLayout.wingInset(state: .collapsed, hasContent: true, growth: 30), pop - 30)
+        XCTAssertEqual(NotchLayout.wingInset(state: .expanded, hasContent: true, growth: 30), pop - 30,
+                       "opening does not draw a grown side in under its own chips")
+        XCTAssertEqual(NotchLayout.wingInset(state: .expanded, hasContent: true, growth: pop / 2), 0,
+                       "growth within the pop is already covered by the open width")
+        XCTAssertEqual(NotchLayout.wingInset(state: .collapsed, hasContent: false, growth: 30),
+                       pop + NotchLayout.wing + NotchLayout.edgeInset, "no agents, no growth")
+        let notch = 185.0
+        XCTAssertGreaterThanOrEqual(Double(NotchLayout.windowSize(notchWidth: notch, notchHeight: 32).width),
+                                    NotchLayout.openWidth(notchWidth: notch) + 2 * NotchLayout.maxAgentWingGrowth,
+                                    "the window holds the widest wing without resizing")
+    }
+
     func testFinishedSessionsDoNotCount() {
         let summary = NotchLayout.agentSummary(for: [
             session("1", .cursor, .done, at: 1),
@@ -151,6 +248,12 @@ final class DisplayStyleTests: XCTestCase {
     func testOpeningLandsOnAWaitingCard() {
         XCTAssertEqual(NotchLayout.openingPage(hasUnreadCard: true, last: .tasks), .card)
         XCTAssertEqual(NotchLayout.openingPage(hasUnreadCard: false, last: .tasks), .tasks)
+    }
+
+    func testHoveringAlwaysOpensOnTheSessions() {
+        XCTAssertEqual(NotchLayout.openingPage(hasUnreadCard: true, last: .tasks, hovered: true), .sessions,
+                       "a waiting card keeps its dot; a glance is for the agents")
+        XCTAssertEqual(NotchLayout.openingPage(hasUnreadCard: false, last: .card, hovered: true), .sessions)
     }
 
     // MARK: - The unread badge

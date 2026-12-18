@@ -82,9 +82,25 @@ public enum NotchLayout {
     /// no quota reading, no agent running — folds the rest of the way into
     /// the notch too: a strip of black beside the camera saying nothing just
     /// covers the menu bar. With both empty the island is only the notch.
-    public static func wingInset(state: State, hasContent: Bool) -> Double {
-        guard state == .collapsed else { return 0 }
-        return openOutset + (hasContent ? 0 : wing + edgeInset)
+    ///
+    /// `growth` is how far the wing differs from `wing` to fit its content
+    /// (see `wingGrowth`). Positive pushes the side out, past the open width
+    /// when large — the result is negative then; negative draws it in to
+    /// its content. Open, a side grown past the pop keeps that extra rather
+    /// than drawing in under its own chips, and one drawn in opens fully.
+    public static func wingInset(state: State, hasContent: Bool, growth: Double = 0) -> Double {
+        guard hasContent else { return state == .collapsed ? openOutset + wing + edgeInset : 0 }
+        switch state {
+        case .collapsed: return openOutset - growth
+        case .expanded: return min(0, openOutset - growth)
+        }
+    }
+
+    /// The frame the island is drawn in: the open island with room either
+    /// side for a wing to grow into. Either side, so the frame stays centred
+    /// on the camera whichever wing grows.
+    public static func frameWidth(notchWidth: Double) -> Double {
+        openWidth(notchWidth: notchWidth) + maxAgentWingGrowth * 2
     }
 
     /// Whether the closed island shows the quota ring.
@@ -97,6 +113,25 @@ public enum NotchLayout {
         hasReading && (agentsLive || keepWhenIdle)
     }
 
+    /// One agent's share of the live sessions.
+    public struct AgentCount: Equatable, Sendable {
+        public let kind: AgentKind
+        /// Its sessions running or waiting.
+        public let count: Int
+        /// How many of those are waiting on you.
+        public let waiting: Int
+        /// Subagents running under its sessions — on its own chip, so two
+        /// agents side by side never leave you guessing whose they are.
+        public let subagents: Int
+
+        public init(kind: AgentKind, count: Int, waiting: Int, subagents: Int = 0) {
+            self.kind = kind
+            self.count = count
+            self.waiting = waiting
+            self.subagents = subagents
+        }
+    }
+
     /// Who is doing the work, for the right wing.
     public struct AgentSummary: Equatable, Sendable {
         /// The agent with the most sessions running or waiting.
@@ -107,15 +142,8 @@ public enum NotchLayout {
         /// Subagents running under those sessions, all agents together. Not
         /// part of `active`: three subagents are still one session's work.
         public let subagents: Int
-        /// Sessions per agent, most first, for the tooltip.
-        public let breakdown: [(kind: AgentKind, count: Int)]
-
-        public static func == (a: Self, b: Self) -> Bool {
-            a.leader == b.leader && a.active == b.active && a.waiting == b.waiting
-                && a.subagents == b.subagents
-                && a.breakdown.map(\.kind) == b.breakdown.map(\.kind)
-                && a.breakdown.map(\.count) == b.breakdown.map(\.count)
-        }
+        /// Sessions per agent, most first — one chip each in the wing.
+        public let breakdown: [AgentCount]
     }
 
     /// The agent most of the live sessions belong to — Cursor when it is
@@ -128,9 +156,13 @@ public enum NotchLayout {
         let live = sessions.filter { $0.state == .working || $0.state == .waiting }
         guard !live.isEmpty else { return nil }
         var counts: [AgentKind: Int] = [:]
+        var waiting: [AgentKind: Int] = [:]
+        var subagents: [AgentKind: Int] = [:]
         var latest: [AgentKind: Date] = [:]
         for session in live {
             counts[session.agentKind, default: 0] += 1
+            subagents[session.agentKind, default: 0] += session.activeSubagents
+            if session.state == .waiting { waiting[session.agentKind, default: 0] += 1 }
             latest[session.agentKind] = max(latest[session.agentKind] ?? .distantPast, session.updatedAt)
         }
         let ranked = counts.keys.sorted { a, b in
@@ -143,7 +175,128 @@ public enum NotchLayout {
             active: live.count,
             waiting: live.filter { $0.state == .waiting }.count,
             subagents: live.reduce(0) { $0 + $1.activeSubagents },
-            breakdown: ranked.map { ($0, counts[$0]!) })
+            breakdown: ranked.map {
+                AgentCount(kind: $0, count: counts[$0]!, waiting: waiting[$0] ?? 0,
+                           subagents: subagents[$0] ?? 0)
+            })
+    }
+
+    // MARK: - The agent wing
+
+    /// What the right wing draws: a chip per agent, so a Claude session and
+    /// an Antigravity one read as one of each rather than "2" under whichever
+    /// icon spoke last.
+    public struct AgentWing: Equatable, Sendable {
+        public let chips: [AgentCount]
+        /// Sessions belonging to agents too many to give a chip, shown as
+        /// "+N". Zero almost always: it takes four different agents at once.
+        public let overflow: Int
+        /// Subagents under the agents folded into "+N", shown on that chip.
+        public let overflowSubagents: Int
+
+        public init(chips: [AgentCount], overflow: Int = 0, overflowSubagents: Int = 0) {
+            self.chips = chips
+            self.overflow = overflow
+            self.overflowSubagents = overflowSubagents
+        }
+    }
+
+    /// Up to this many agents get a chip each; past it, the first ones keep
+    /// theirs and the rest fold into one "+N".
+    public static let maxAgentChips = 3
+
+    public static func agentWing(for summary: AgentSummary) -> AgentWing {
+        let all = summary.breakdown
+        guard all.count > maxAgentChips else { return AgentWing(chips: all) }
+        let rest = all.dropFirst(maxAgentChips - 1)
+        return AgentWing(chips: Array(all.prefix(maxAgentChips - 1)),
+                         overflow: rest.reduce(0) { $0 + $1.count },
+                         overflowSubagents: rest.reduce(0) { $0 + $1.subagents })
+    }
+
+    /// Sizes of the pieces in the agent wing. The view lays its chips out at
+    /// exactly these widths, so the island can be grown to fit them before
+    /// they are drawn rather than after.
+    public enum AgentChip {
+        public static let height: Double = 20
+        public static let icon: Double = 14
+        public static let leadingPad: Double = 3
+        public static let gap: Double = 4
+        public static let trailingPad: Double = 7
+        /// One digit of the count at its font, monospaced.
+        public static let digit: Double = 7
+        /// Between chips.
+        public static let spacing: Double = 4
+        /// Inside a chip, between its count and its subagent count.
+        public static let subagentSpacing: Double = 5
+        public static let subagentGlyph: Double = 10
+        public static let subagentDigit: Double = 6.5
+        /// From the notch to the first piece in a wing — a chip, or the
+        /// quota ring.
+        public static let inset: Double = 4
+        /// Black kept past the last piece once the wing has grown. The wing
+        /// itself already ends 4pt past its slot (the edge inset less the
+        /// island's flared corner), so the margin seen is this plus that.
+        public static let trailingMargin: Double = 6
+
+        static func digits(_ n: Int) -> Double { Double(String(max(0, n)).count) }
+
+        public static func width(count: Int, subagents: Int = 0) -> Double {
+            leadingPad + icon + gap + digit * digits(count) + subagentPart(subagents) + trailingPad
+        }
+
+        /// "+N", in a chip of its own.
+        public static func overflowWidth(_ n: Int, subagents: Int = 0) -> Double {
+            leadingPad + 4 + digit * (digits(n) + 1) + subagentPart(subagents) + trailingPad
+        }
+
+        public static func subagentWidth(_ n: Int) -> Double {
+            subagentGlyph + 1 + subagentDigit * digits(n)
+        }
+
+        /// The subagent count with the space before it, or nothing.
+        static func subagentPart(_ n: Int) -> Double {
+            n > 0 ? subagentSpacing + subagentWidth(n) : 0
+        }
+    }
+
+    /// The width the chips take, from the notch's edge outward.
+    public static func agentWingWidth(_ wing: AgentWing) -> Double {
+        var pieces = wing.chips.map { AgentChip.width(count: $0.count, subagents: $0.subagents) }
+        if wing.overflow > 0 {
+            pieces.append(AgentChip.overflowWidth(wing.overflow, subagents: wing.overflowSubagents))
+        }
+        return AgentChip.inset + pieces.reduce(0, +)
+            + AgentChip.spacing * Double(max(0, pieces.count - 1))
+    }
+
+    /// The most the agent wing grows past `wing`. Bounded so the window,
+    /// which is sized once, can hold it: enough for three chips that each
+    /// carry a subagent count.
+    public static let maxAgentWingGrowth: Double = 136
+
+    /// How far a wing holding `contentWidth` (measured from the notch's
+    /// edge) differs from `wing`: positive pushes the side out, negative
+    /// draws it in. Either way the black ends `AgentChip.trailingMargin`
+    /// past the content — a fixed slot left a ring or a single chip sitting
+    /// in a strip of black wider than itself.
+    public static func wingGrowth(contentWidth: Double) -> Double {
+        let needed = contentWidth + AgentChip.trailingMargin - wing
+        return min(maxAgentWingGrowth, max(-wing, needed))
+    }
+
+    /// How far the right wing grows, or draws in, to fit its chips.
+    public static func agentWingGrowth(_ wing: AgentWing?) -> Double {
+        guard let wing else { return 0 }
+        return wingGrowth(contentWidth: agentWingWidth(wing))
+    }
+
+    /// The quota ring's diameter.
+    public static let quotaRingSize: Double = 26
+
+    /// The left wing, drawn in to the ring hugging the notch.
+    public static var quotaWingGrowth: Double {
+        wingGrowth(contentWidth: AgentChip.inset + quotaRingSize)
     }
 
     /// The quota the closed island shows: the rolling session window — the
@@ -180,7 +333,7 @@ public enum NotchLayout {
     /// The fixed window: wide enough for the open island, tall enough for
     /// the tallest page.
     public static func windowSize(notchWidth: Double, notchHeight: Double) -> CGSize {
-        CGSize(width: openWidth(notchWidth: notchWidth) + windowMargin * 2,
+        CGSize(width: frameWidth(notchWidth: notchWidth) + windowMargin * 2,
                height: notchHeight + dropHeight(pageHeight: maxPageHeight) + windowMargin)
     }
 
@@ -194,10 +347,15 @@ public enum NotchLayout {
         }
     }
 
-    /// Where opening lands: on the card if one is waiting to be read — that
-    /// is the reason somebody clicked — otherwise wherever they left it.
-    public static func openingPage(hasUnreadCard: Bool, last: Page) -> Page {
-        hasUnreadCard ? .card : last
+    /// Where opening lands.
+    ///
+    /// Hovering is a glance at what the agents are doing, so it always opens
+    /// on the sessions — a card waiting there keeps its dot on the card tab.
+    /// A click lands on the card if one is waiting to be read — that is the
+    /// likely reason for it — otherwise wherever they left it.
+    public static func openingPage(hasUnreadCard: Bool, last: Page, hovered: Bool = false) -> Page {
+        if hovered { return .sessions }
+        return hasUnreadCard ? .card : last
     }
 
     public enum State: Equatable, Sendable {

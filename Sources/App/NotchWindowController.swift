@@ -221,8 +221,9 @@ final class NotchWindowController: NSObject {
             if let page { select(page) }
             return
         }
+        // Unpinned means opened by hovering: see `NotchLayout.openingPage`.
         model.page = page ?? NotchLayout.openingPage(hasUnreadCard: model.inbox.hasUnread,
-                                                     last: model.lastPage)
+                                                     last: model.lastPage, hovered: !pinned)
         unmountWork?.cancel()
         model.pagesMounted = true
         model.state = .expanded
@@ -363,8 +364,11 @@ final class NotchModel: ObservableObject {
     /// The island as it stands, which is also the only part of the window
     /// that takes the mouse.
     func island(notch: NotchScreen) -> Island {
-        let width = NotchLayout.openWidth(notchWidth: notch.notchWidth)
-        let wing = NotchLayout.openOutset + NotchLayout.wing + NotchLayout.edgeInset
+        let width = NotchLayout.frameWidth(notchWidth: notch.notchWidth)
+        // The frame has room either side for a wing to grow into; every inset
+        // below is measured from the open island, so that room is added on.
+        let room = NotchLayout.maxAgentWingGrowth
+        let wing = room + NotchLayout.openOutset + NotchLayout.wing + NotchLayout.edgeInset
         let height = state == .expanded
             ? notch.notchHeight + NotchLayout.dropHeight(pageHeight: pageHeight(page))
             : notch.notchHeight
@@ -372,8 +376,10 @@ final class NotchModel: ObservableObject {
         // notch's own black, which is what it slides back out of.
         guard shown else { return Island(width: width, height: height, leading: wing, trailing: wing) }
         return Island(width: width, height: height,
-                      leading: NotchLayout.wingInset(state: state, hasContent: hasLeftContent),
-                      trailing: NotchLayout.wingInset(state: state, hasContent: hasRightContent))
+                      leading: room + NotchLayout.wingInset(state: state, hasContent: hasLeftContent,
+                                                            growth: NotchLayout.quotaWingGrowth),
+                      trailing: room + NotchLayout.wingInset(state: state, hasContent: hasRightContent,
+                                                             growth: agentWingGrowth))
     }
 
     /// The session quota, when the probe has a reading.
@@ -398,6 +404,12 @@ final class NotchModel: ObservableObject {
 
     /// The right wing: an agent running or waiting.
     var hasRightContent: Bool { agents != nil }
+
+    /// A chip per agent, for the right wing.
+    var agentWing: NotchLayout.AgentWing? { agents.map(NotchLayout.agentWing(for:)) }
+
+    /// How far the right wing has grown, or drawn in, to fit its chips.
+    var agentWingGrowth: Double { NotchLayout.agentWingGrowth(agentWing) }
 
     /// How tall a page's content wants to be. One function for the view and
     /// the click area, so the part that takes the mouse is the part you see.

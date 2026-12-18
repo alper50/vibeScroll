@@ -121,9 +121,10 @@ not is it done, with one "done" sound. A subagent asking permission is waiting
 on you, sound and all. A subagent not heard from for 15 minutes is assumed
 gone, so a missed stop cannot hold a session open for ever.
 
-The notch shows the subagents beside the session count (a branch symbol and a
-number — they are not more sessions), and each row in the session list shows
-its own. `SubagentStart` is a hook vibeScroll did not ask for before; installs
+The notch shows the subagents on the chip of the agent they belong to, beside
+its session count (a branch symbol and a number — they are not more sessions),
+so with Claude and Antigravity side by side each carries its own; and each row
+in the session list shows its own. `SubagentStart` is a hook vibeScroll did not ask for before; installs
 that predate it are topped up at launch, and a subagent from an older session is
 still noticed at its first tool call.
 
@@ -435,10 +436,13 @@ changeable under **Settings → General → Appearance**:
 - **Floating** — the face in its own orb, anywhere on the desktop, with the
   card hanging off it. What vibeScroll has always been.
 - **In the notch** — the session quota as a ring with its percentage on one
-  side of the camera; on the other, the agent most of the live sessions
-  belong to — its own app icon, read from the installed app (Claude, Cursor,
-  …), or its name when it is command-line only — and how many are live,
-  orange while one is waiting. No face: the
+  side of the camera; on the other, a chip per agent with live sessions —
+  its own app icon, read from the installed app (Claude, Antigravity, Cursor,
+  …), or a two-letter monogram when it is command-line only — and how many of
+  its sessions are live, so one Claude and one Antigravity read as one of
+  each. A chip turns orange while one of its sessions is waiting. The wing
+  grows to fit a second and third chip; past three agents the rest fold into
+  "+N". No face: the
   notch is for glancing, and a number reads faster. Hovering opens three
   pages — **Sessions**, **Card** and **Tasks** — and leaving closes them; a
   click opens them and keeps them open until a click elsewhere.
@@ -467,8 +471,9 @@ fallback when the lid closes. A panel hidden by hand returns when vibeScroll is
 opened again, or when the next agent starts.
 
 In the notch, cards do not unfold on their own. A dot appears on the quota
-ring and stays until the card page is opened; opening lands on the card when
-one is waiting. Closing the
+ring and stays until the card page is opened. Hovering always opens on
+**Sessions** — a glance is for the agents — while a click lands on the card
+when one is waiting, and otherwise wherever you left it. Closing the
 island ends any browsing, so automatic cards carry on.
 
 The question is only asked on a Mac with a notched display. Without one the

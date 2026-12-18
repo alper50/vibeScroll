@@ -273,9 +273,9 @@ struct SessionListView: View {
                 .font(.system(size: 11, weight: .medium))
                 .fixedSize()
 
-            if let project = session.project {
+            if let name = session.displayName {
                 Text(verbatim: "\u{00B7}").foregroundStyle(.quaternary).font(.system(size: 11))
-                Text(ProjectPath.displayName(project))
+                Text(verbatim: name)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -534,7 +534,7 @@ struct CardBodyView: View {
     /// appeared without opening anything.
     private func contextLine(for session: AgentSession) -> String {
         var parts = [TickerFormatter.agentLabel(for: session.agentKind)]
-        if let project = session.project { parts.append(ProjectPath.displayName(project)) }
+        if let name = session.displayName { parts.append(name) }
         if let message = session.message, !message.isEmpty { parts.append(message) }
         return parts.joined(separator: " \u{00B7} ")
     }

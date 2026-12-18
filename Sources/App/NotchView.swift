@@ -41,8 +41,9 @@ struct NotchIslandView: View {
     private var controller: NotchWindowController { .shared }
     private var top: Double { notch.notchHeight }
 
-    /// The frame: the open island. Closed, the shape is inset from it.
-    private var width: Double { NotchLayout.openWidth(notchWidth: notch.notchWidth) }
+    /// The frame: the open island plus room for a wing to grow. The shape is
+    /// inset from it.
+    private var width: Double { NotchLayout.frameWidth(notchWidth: notch.notchWidth) }
 
     var body: some View {
         let island = model.island(notch: notch)
@@ -68,7 +69,7 @@ struct NotchIslandView: View {
                         // rather than sitting dead still inside a moving shape.
                         .scaleEffect(expanded ? 1 : 0.94, anchor: .top)
                         .allowsHitTesting(expanded)
-                        .frame(width: width, alignment: .top)
+                        .frame(width: NotchLayout.openWidth(notchWidth: notch.notchWidth), alignment: .top)
                 }
             }
         }
@@ -83,6 +84,7 @@ struct NotchIslandView: View {
                    value: model.state)
         .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: model.hasLeftContent)
         .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: model.hasRightContent)
+        .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: model.agentWingGrowth)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.28), value: model.shown)
         .animation(reduceMotion ? nil : NotchWindowController.pageSpring, value: model.page)
     }
@@ -99,12 +101,17 @@ struct NotchIslandView: View {
             Color.clear
             content()
         }
-        .frame(width: NotchLayout.wing, height: top)
+        // Aligned as well as sized: content wider than the slot (the agent
+        // chips, once the wing has grown) overflows away from the camera
+        // rather than half of it sliding in behind it.
+        .frame(width: NotchLayout.wing, height: top, alignment: alignment)
     }
 
     private var notchRow: some View {
         HStack(spacing: 0) {
-            wingSlot { quota }
+            // Hugging the notch, like the chips opposite: the wing is drawn
+            // in to the ring, so centred it would sit half under the edge.
+            wingSlot(alignment: .trailing) { quota.padding(.trailing, NotchLayout.AgentChip.inset) }
                 // Each side fades with its wing rather than being cut by it.
                 .opacity(model.hasLeftContent || model.state == .expanded ? 1 : 0)
 
@@ -113,7 +120,7 @@ struct NotchIslandView: View {
             // Hugging the notch rather than centred: with subagents counted
             // too the row is nearly the wing's width, and centred it ran off
             // the outer edge.
-            wingSlot(alignment: .leading) { agents.padding(.leading, 4) }
+            wingSlot(alignment: .leading) { agents.padding(.leading, NotchLayout.AgentChip.inset) }
                 .opacity(model.hasRightContent || model.state == .expanded ? 1 : 0)
         }
         .padding(.horizontal, NotchLayout.edgeInset)
@@ -123,12 +130,14 @@ struct NotchIslandView: View {
     /// while a card is waiting to be read.
     @ViewBuilder
     private var quota: some View {
-        ZStack(alignment: .topTrailing) {
+        // The dot on the outer side, away from the camera.
+        ZStack(alignment: .topLeading) {
             if model.showsQuota, let window = model.quota {
                 QuotaRing(window: window)
-                    .frame(width: 26, height: 26)
+                    .frame(width: NotchLayout.quotaRingSize, height: NotchLayout.quotaRingSize)
                     .help(Text(verbatim: "\(window.label) \(window.percentUsed)%"))
                 unreadDot(on: model.inbox.hasUnread)
+                    .offset(x: -4)
             }
         }
     }
@@ -149,57 +158,137 @@ struct NotchIslandView: View {
         }
     }
 
-    /// The agent with the most live sessions — its own app icon when it is
-    /// installed, its name when not — and how many sessions are live in
-    /// all. The number turns orange while any of them is waiting for you.
+    /// A chip per agent — its app icon, or a monogram when the app is not
+    /// installed, and its own count — so a Claude session beside an
+    /// Antigravity one reads as one of each. A chip turns orange while one of
+    /// its sessions is waiting for you. The wing grows to fit; see
+    /// `NotchLayout.agentWingGrowth`.
     @ViewBuilder
     private var agents: some View {
         if let summary = model.agents {
-            HStack(spacing: 3) {
-                if let icon = AgentIcon.image(for: summary.leader) {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 16, height: 16)
-                        // No ring to carry the card's dot: it rides here.
+            let wing = NotchLayout.agentWing(for: summary)
+            HStack(spacing: NotchLayout.AgentChip.spacing) {
+                ForEach(Array(wing.chips.enumerated()), id: \.element.kind) { index, chip in
+                    AgentChipView(chip: chip)
+                        // No ring to carry the card's dot: it rides on the
+                        // first chip.
                         .overlay(alignment: .topTrailing) {
-                            unreadDot(on: model.inbox.hasUnread && !model.showsQuota)
+                            if index == 0 {
+                                unreadDot(on: model.inbox.hasUnread && !model.showsQuota)
+                                    .offset(x: 1, y: -1)
+                            }
                         }
-                } else {
-                    Text(verbatim: TickerFormatter.agentLabel(for: summary.leader))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
                 }
-                Text(verbatim: "\(summary.active)")
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(summary.waiting > 0 ? Color.orange : .white)
-                // Subagents, apart from the count: three of them are still
-                // one session's work.
-                if summary.subagents > 0 {
-                    HStack(spacing: 1) {
-                        Image(systemName: "arrow.triangle.branch")
-                            .font(.system(size: 8, weight: .bold))
-                        Text(verbatim: "\(summary.subagents)")
-                            .font(.system(size: 10, weight: .semibold))
+                if wing.overflow > 0 {
+                    HStack(spacing: NotchLayout.AgentChip.subagentSpacing) {
+                        Text(verbatim: "+\(wing.overflow)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.75))
+                        if wing.overflowSubagents > 0 {
+                            SubagentCount(count: wing.overflowSubagents)
+                        }
                     }
-                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: NotchLayout.AgentChip.overflowWidth(wing.overflow,
+                                                                      subagents: wing.overflowSubagents),
+                           height: NotchLayout.AgentChip.height)
+                    .background(Capsule().fill(Color(white: 0.12)))
                     .transition(.opacity)
                 }
             }
-            // Its natural width: squeezed to the slot, SwiftUI clipped the
-            // last digit rather than say less.
+            // Its natural width: the wing has already grown to hold it.
             .fixedSize()
             .help(Text(verbatim: summary.breakdown
-                .map { "\(TickerFormatter.agentLabel(for: $0.kind)) \($0.count)" }
-                .joined(separator: " \u{00B7} ")
-                + (summary.subagents > 0
-                   ? " \u{00B7} " + String(localized: "\(summary.subagents) subagents running") : "")))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: summary.subagents)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: summary.leader)
+                .map { agent in
+                    "\(TickerFormatter.agentLabel(for: agent.kind)) \(agent.count)"
+                        + (agent.subagents > 0
+                           ? " (" + String(localized: "\(agent.subagents) subagents running") + ")" : "")
+                }
+                .joined(separator: " \u{00B7} ")))
+            .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: wing)
+        }
+    }
+}
+
+/// Subagents, as a branch and a number: quieter than the session count beside
+/// it, because three subagents are still one session's work.
+struct SubagentCount: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 1) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(.system(size: 8, weight: .bold))
+            Text(verbatim: "\(count)")
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+        }
+        .foregroundStyle(.white.opacity(0.55))
+    }
+}
+
+/// One agent in the notch's right wing: a soft capsule holding its icon, how
+/// many of its sessions are live, and — when it has any — its own subagents.
+struct AgentChipView: View {
+    let chip: NotchLayout.AgentCount
+
+    private typealias Size = NotchLayout.AgentChip
+
+    var body: some View {
+        let waiting = chip.waiting > 0
+        HStack(spacing: 0) {
+            icon
+                .frame(width: Size.icon, height: Size.icon)
+            Text(verbatim: "\(chip.count)")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(waiting ? Color.orange : .white)
+                .padding(.leading, Size.gap)
+            if chip.subagents > 0 {
+                SubagentCount(count: chip.subagents)
+                    .padding(.leading, Size.subagentSpacing)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.leading, Size.leadingPad)
+        .frame(width: Size.width(count: chip.count, subagents: chip.subagents),
+               height: Size.height, alignment: .leading)
+        // The rim is a capsule showing 1pt round a smaller one, both opaque
+        // (the island is always black, so these are the translucent tints
+        // already flattened onto it). A stroked capsule here left slivers of
+        // its rim standing off both ends.
+        .background(
+            ZStack {
+                Capsule().fill(waiting ? Self.waitingRim : Self.rim)
+                Capsule().fill(waiting ? Self.waitingFill : Self.fill).padding(1)
+            }
+        )
+        .animation(.easeInOut(duration: 0.2), value: chip)
+    }
+
+    private static let fill = Color(white: 0.12)
+    private static let rim = Color(white: 0.19)
+    private static let waitingFill = Color(red: 0.20, green: 0.11, blue: 0.0)
+    private static let waitingRim = Color(red: 0.72, green: 0.42, blue: 0.0)
+
+    /// The agent's own app icon when it is installed; otherwise a monogram
+    /// the same size, so every chip is the same shape and a missing app
+    /// never turns into a long word squeezed into the notch.
+    @ViewBuilder
+    private var icon: some View {
+        if let image = AgentIcon.image(for: chip.kind) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+        } else {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Color.white.opacity(0.22))
+                .overlay(
+                    Text(verbatim: AgentIcon.monogram(for: chip.kind))
+                        .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                )
         }
     }
 }

@@ -25,6 +25,13 @@ enum AgentIcon {
     /// disk work, and the closed island redraws whenever a session changes.
     private static var cache: [AgentKind: NSImage?] = [:]
 
+    /// Two letters standing in for an agent with no app icon here: the first
+    /// two of its name, the first capitalised ("Ge" for Gemini, "Ki" for Kiro).
+    static func monogram(for kind: AgentKind) -> String {
+        let label = TickerFormatter.agentLabel(for: kind)
+        return String(label.prefix(1)).uppercased() + String(label.dropFirst().prefix(1)).lowercased()
+    }
+
     static func image(for kind: AgentKind) -> NSImage? {
         if let cached = cache[kind] { return cached }
         let image = bundleIDs[kind, default: []].lazy

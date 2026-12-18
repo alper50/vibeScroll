@@ -71,6 +71,15 @@ public struct AgentSession: Identifiable, Sendable, Equatable {
 
     public var activeSubagents: Int { subagents.count }
 
+    /// What to call the session: its folder, or — for a conversation with no
+    /// folder, as an Antigravity one started outside a workspace is — its
+    /// title. `nil` when neither is known yet.
+    public var displayName: String? {
+        if let project, !project.isEmpty { return ProjectPath.displayName(project) }
+        if let title, !title.isEmpty { return title }
+        return nil
+    }
+
     /// Its own turn is over and it is waiting on subagents — what the notch
     /// and the list say instead of "done".
     public var isWaitingOnSubagents: Bool { mainStoppedAt != nil && !subagents.isEmpty }

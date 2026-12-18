@@ -157,6 +157,53 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
         await pause(1.0)
         save("9b-collapsed-subagents")
 
+        // A chip per agent: one Claude beside one Antigravity reads as one of
+        // each, not "2" under whichever spoke last.
+        func live(_ id: String, _ kind: AgentKind, _ state: AgentState = .working) -> AgentSession {
+            AgentSession(id: id, agentKind: kind, project: "/Users/me/code/\(id)",
+                         state: state, source: .hook, updatedAt: now)
+        }
+        CardController.shared.consider(sessions: [live("c1", .claude), live("g1", .antigravity)], now: now)
+        await pause(1.0)
+        save("10-two-agents")
+        notch.expand(page: .sessions)
+        await pause(1.0)
+        save("10b-two-agents-open")
+        notch.collapse()
+        await pause(0.8)
+
+        // One of them waiting on you, one with two sessions, and subagents.
+        var busy = live("c2", .claude)
+        busy.subagents = ["s1": now, "s2": now]
+        CardController.shared.consider(sessions: [
+            live("c1", .claude), busy, live("g1", .antigravity, .waiting), live("x1", .gemini),
+        ], now: now)
+        await pause(1.0)
+        save("11-three-agents-waiting")
+
+        // More agents than chips: the rest fold into "+N".
+        CardController.shared.consider(sessions: [
+            live("c1", .claude), busy, live("g1", .antigravity), live("x1", .gemini),
+            live("d1", .codex), live("d2", .codex),
+        ], now: now)
+        await pause(1.0)
+        save("12-overflow")
+
+        // Two IDEs, each with subagents of its own: each count sits on the
+        // chip of the agent it belongs to.
+        var claudeWithHelpers = live("c1", .claude)
+        claudeWithHelpers.subagents = ["h1": now, "h2": now]
+        var antigravityWithHelper = live("g1", .antigravity)
+        antigravityWithHelper.subagents = ["h3": now]
+        CardController.shared.consider(sessions: [claudeWithHelpers, antigravityWithHelper], now: now)
+        await pause(1.0)
+        save("14-subagents-per-agent")
+
+        // Back to one agent: the wing shrinks to its usual width.
+        CardController.shared.consider(sessions: [live("c1", .claude)], now: now)
+        await pause(1.0)
+        save("13-one-agent")
+
         exit(0)
     }
 
