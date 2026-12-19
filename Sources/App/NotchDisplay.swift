@@ -1,31 +1,19 @@
 import AppKit
 import VibeScrollCore
 
-/// Which style the face is shown in, and whether this Mac can show the notch.
+/// Whether this Mac has a notch to draw in, and where it is.
 ///
-/// Owns the preference and the one fact about the hardware the choice depends
-/// on. Everything that decides *what* to show stays in `CardController`; this
-/// only answers *where*, and tells the controller when that answer changes.
+/// The notch is the only place vibeScroll draws. With no notched display
+/// connected — the lid closed on an external monitor, or a Mac without one —
+/// there is no island, and the menu bar icon is the way in. This type owns
+/// that one fact about the hardware and tells the controller when it changes.
 @MainActor
-final class DisplayStyleStore: ObservableObject {
-    static let shared = DisplayStyleStore()
+final class NotchDisplay: ObservableObject {
+    static let shared = NotchDisplay()
 
-    private static let preferredKey = "vibescroll.displayStyle"
     private static let hidesInFullscreenKey = "vibescroll.notchHidesInFullscreen"
 
-    /// `nil` until somebody chooses. Kept distinct from "floating" so the
-    /// question can still be asked the first time a notched display appears.
-    @Published var preferred: DisplayStyle? =
-        UserDefaults.standard.string(forKey: preferredKey).flatMap(DisplayStyle.init(rawValue:))
-    {
-        didSet {
-            UserDefaults.standard.set(preferred?.rawValue, forKey: Self.preferredKey)
-            if oldValue != preferred { styleChanged() }
-        }
-    }
-
-    /// Off by default: the floating face has always stayed over full-screen
-    /// apps, and switching styles should not quietly change that.
+    /// Off by default: the island stays over full-screen apps unless asked.
     @Published var hidesInFullscreen: Bool =
         UserDefaults.standard.bool(forKey: hidesInFullscreenKey)
     {
@@ -40,14 +28,6 @@ final class DisplayStyleStore: ObservableObject {
 
     var notchAvailable: Bool { notch != nil }
 
-    var effective: DisplayStyle {
-        DisplayStyle.effective(preferred: preferred, notchAvailable: notchAvailable)
-    }
-
-    var shouldAsk: Bool {
-        DisplayStyle.shouldAsk(preferred: preferred, notchAvailable: notchAvailable)
-    }
-
     private var observer: NSObjectProtocol?
 
     func start() {
@@ -58,21 +38,17 @@ final class DisplayStyleStore: ObservableObject {
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { DisplayStyleStore.shared.screensChanged() }
+            MainActor.assumeIsolated { NotchDisplay.shared.screensChanged() }
         }
     }
 
     private func screensChanged() {
         let next = NotchScreen.current()
         guard next != notch else { return }
-        let before = effective
+        let hadNotch = notchAvailable
         notch = next
         NotchWindowController.shared.relayout()
-        if effective != before { styleChanged() }
-    }
-
-    private func styleChanged() {
-        CardController.shared.displayStyleChanged()
+        if notchAvailable != hadNotch { CardController.shared.notchAvailabilityChanged() }
     }
 }
 

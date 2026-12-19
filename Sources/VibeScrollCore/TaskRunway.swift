@@ -127,8 +127,7 @@ public enum TaskRunway {
         ///
         /// Here rather than in a view because two surfaces show it and a queue
         /// that sits still without saying why reads as broken — the wording is
-        /// part of the gate, not decoration on top of it. Same reasoning as
-        /// `FaceMood.Reason.summary`.
+        /// part of the gate, not decoration on top of it.
         public var summary: String {
             switch self {
             case .launch:           return String(localized: "Ready to run")
@@ -137,8 +136,8 @@ public enum TaskRunway {
         }
     }
 
-    /// Window kinds and the pace arithmetic live in `QuotaPace`: the face asks
-    /// the same questions of the same numbers, and two copies would drift.
+    /// Window kinds and the pace arithmetic live in `QuotaPace`, so the queue
+    /// and the notch read the same numbers the same way.
     static let sessionKinds = QuotaPace.sessionKinds
     static let weeklyKinds = QuotaPace.weeklyKinds
 

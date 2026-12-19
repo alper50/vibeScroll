@@ -1,9 +1,8 @@
 import XCTest
 @testable import VibeScrollCore
 
-/// The arithmetic the task queue and the face both read. It lives in one place
-/// so a gate that refuses to spend and a face that looks worried can never
-/// disagree about the same week.
+/// The arithmetic the task queue reads to decide whether spending more is
+/// responsible.
 final class QuotaPaceTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_700_000_000)

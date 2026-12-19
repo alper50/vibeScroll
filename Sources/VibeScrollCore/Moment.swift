@@ -29,11 +29,11 @@ public enum Moment: Equatable, Sendable {
     /// Nothing has run for a while.
     ///
     /// The only case here that is not about something happening — it is the
-    /// face noticing that nothing has, which is the one thing an ambient
+    /// notch noticing that nothing has, which is the one thing an ambient
     /// surface can say that a notification never would.
     case stillHere(quietForMinutes: Int)
 
-    /// How long the room has to stay empty before the face says anything, in
+    /// How long the room has to stay empty before the notch says anything, in
     /// minutes.
     ///
     /// Milestones rather than an interval, for the same reason `longHaul` uses
@@ -79,7 +79,7 @@ public enum Moment: Equatable, Sendable {
         case .longHaul:
             return String(localized: "Since your first agent started.")
         case .crowd:
-            return String(localized: "Click the face for the full list.")
+            return String(localized: "Open the notch for the full list.")
         case .taskStarted(let project):
             return ProjectPath.displayName(project)
         case .allQuiet:
@@ -125,7 +125,7 @@ public enum Moment: Equatable, Sendable {
         }
     }
 
-    /// Whether this is the face making conversation rather than reporting
+    /// Whether this is the notch making conversation rather than reporting
     /// something that happened.
     ///
     /// A panel somebody put away by hand stays away for these. Everything else

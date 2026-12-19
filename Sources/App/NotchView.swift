@@ -36,6 +36,7 @@ struct NotchIslandView: View {
 
     @ObservedObject private var cards = CardController.shared
     @ObservedObject private var usage = UsageProbe.shared
+    @ObservedObject private var antigravityUsage = AntigravityUsageProbe.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var controller: NotchWindowController { .shared }
@@ -85,6 +86,7 @@ struct NotchIslandView: View {
         .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: model.hasLeftContent)
         .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: model.hasRightContent)
         .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: model.agentWingGrowth)
+        .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: model.quotaWingGrowth)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.28), value: model.shown)
         .animation(reduceMotion ? nil : NotchWindowController.pageSpring, value: model.page)
     }
@@ -109,8 +111,8 @@ struct NotchIslandView: View {
 
     private var notchRow: some View {
         HStack(spacing: 0) {
-            // Hugging the notch, like the chips opposite: the wing is drawn
-            // in to the ring, so centred it would sit half under the edge.
+            // Hugging the notch, like the chips opposite, and overflowing
+            // outward when two of them are wider than the slot.
             wingSlot(alignment: .trailing) { quota.padding(.trailing, NotchLayout.AgentChip.inset) }
                 // Each side fades with its wing rather than being cut by it.
                 .opacity(model.hasLeftContent || model.state == .expanded ? 1 : 0)
@@ -126,20 +128,40 @@ struct NotchIslandView: View {
         .padding(.horizontal, NotchLayout.edgeInset)
     }
 
-    /// The session quota as a ring with the number inside, and a dot on it
-    /// while a card is waiting to be read.
+    /// A chip per provider with a quota reading: the agent's icon inside a
+    /// ring of how much is used, and the percentage — so Claude's figure and
+    /// Antigravity's are told apart at a glance. A waiting card's dot rides
+    /// on the outermost one.
     @ViewBuilder
     private var quota: some View {
-        // The dot on the outer side, away from the camera.
-        ZStack(alignment: .topLeading) {
-            if model.showsQuota, let window = model.quota {
-                QuotaRing(window: window)
-                    .frame(width: NotchLayout.quotaRingSize, height: NotchLayout.quotaRingSize)
-                    .help(Text(verbatim: "\(window.label) \(window.percentUsed)%"))
-                unreadDot(on: model.inbox.hasUnread)
-                    .offset(x: -4)
+        if model.showsQuota {
+            let badges = model.quotaBadges
+            HStack(spacing: NotchLayout.AgentChip.spacing) {
+                ForEach(Array(badges.enumerated()), id: \.element.kind) { index, badge in
+                    QuotaChipView(badge: badge)
+                        .overlay(alignment: .topLeading) {
+                            if index == 0 {
+                                unreadDot(on: model.inbox.hasUnread).offset(x: -4)
+                            }
+                        }
+                        .help(Text(verbatim: Self.quotaTooltip(for: badge)))
+                        .transition(.scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
+                }
             }
+            .fixedSize()
+            .animation(reduceMotion ? nil : NotchWindowController.foldSpring, value: badges)
         }
+    }
+
+    /// "Antigravity · Gemini 23% · Claude 0%": every pool, not just the one
+    /// on the chip.
+    private static func quotaTooltip(for badge: NotchLayout.QuotaBadge) -> String {
+        let windows = QuotaReadings.snapshots
+            .first { QuotaSummary.coveredKinds(provider: $0.provider).contains(badge.kind) }?
+            .windows ?? [badge.window]
+        return ([TickerFormatter.agentLabel(for: badge.kind)]
+                + windows.map { "\($0.label) \($0.percentUsed)%" })
+            .joined(separator: " \u{00B7} ")
     }
 
     /// A waiting card, marked on whatever is already there — never a mark of
@@ -238,7 +260,7 @@ struct AgentChipView: View {
     var body: some View {
         let waiting = chip.waiting > 0
         HStack(spacing: 0) {
-            icon
+            AgentIconView(kind: chip.kind)
                 .frame(width: Size.icon, height: Size.icon)
             Text(verbatim: "\(chip.count)")
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
@@ -272,60 +294,83 @@ struct AgentChipView: View {
     private static let waitingFill = Color(red: 0.20, green: 0.11, blue: 0.0)
     private static let waitingRim = Color(red: 0.72, green: 0.42, blue: 0.0)
 
-    /// The agent's own app icon when it is installed; otherwise a monogram
-    /// the same size, so every chip is the same shape and a missing app
-    /// never turns into a long word squeezed into the notch.
-    @ViewBuilder
-    private var icon: some View {
-        if let image = AgentIcon.image(for: chip.kind) {
+}
+
+/// The agent's own app icon when it is installed; otherwise a monogram the
+/// same size, so every chip is the same shape and a missing app never turns
+/// into a long word squeezed into the notch.
+struct AgentIconView: View {
+    let kind: AgentKind
+
+    var body: some View {
+        if let image = AgentIcon.image(for: kind) {
             Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)
         } else {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(Color.white.opacity(0.22))
-                .overlay(
-                    Text(verbatim: AgentIcon.monogram(for: chip.kind))
-                        .font(.system(size: 7.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                )
+            GeometryReader { proxy in
+                RoundedRectangle(cornerRadius: proxy.size.width * 0.28, style: .continuous)
+                    .fill(Color.white.opacity(0.22))
+                    .overlay(
+                        Text(verbatim: AgentIcon.monogram(for: kind))
+                            .font(.system(size: proxy.size.width * 0.54, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                    )
+            }
         }
     }
 }
 
-/// A usage ring with the percentage written inside it.
-///
-/// Coloured by the provider's own severity, the way the session list colours
-/// the same figure — no threshold is invented here — and red at 100% whatever
-/// the provider says, since exhaustion means the same thing everywhere.
-struct QuotaRing: View {
-    let window: QuotaWindow
+/// One provider's quota in the notch's left wing, in the same capsule as an
+/// agent chip: its agent's icon inside a ring of how much is used, then the
+/// percentage. Coloured by the provider's own severity, and red at 100%.
+struct QuotaChipView: View {
+    let badge: NotchLayout.QuotaBadge
 
+    private typealias Size = NotchLayout.QuotaChip
+
+    private var window: QuotaWindow { badge.window }
     private var fraction: Double { min(max(Double(window.percentUsed) / 100, 0), 1) }
 
     private var colour: Color {
         if window.isExhausted { return .red }
         switch window.severity {
         case .critical: return .red
-        case .warning:  return .orange
+        case .warning: return .orange
         case .normal, .unknown: return .white
         }
     }
 
     var body: some View {
-        ZStack {
-            Circle().stroke(Color.white.opacity(0.16), lineWidth: 2.5)
-            Circle()
-                .trim(from: 0, to: fraction)
-                .stroke(colour, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+        HStack(spacing: 0) {
+            ZStack {
+                Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: Size.ringLine)
+                Circle()
+                    .inset(by: Size.ringLine / 2)
+                    .trim(from: 0, to: fraction)
+                    .stroke(colour, style: StrokeStyle(lineWidth: Size.ringLine, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                AgentIconView(kind: badge.kind)
+                    .frame(width: Size.icon, height: Size.icon)
+            }
+            .frame(width: Size.ring, height: Size.ring)
             (Text(verbatim: "\(window.percentUsed)")
-                .font(.system(size: window.percentUsed >= 100 ? 7.5 : 8.5, weight: .bold, design: .rounded))
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
              + Text(verbatim: "%")
-                .font(.system(size: 6, weight: .bold, design: .rounded)))
+                .font(.system(size: 8, weight: .semibold, design: .rounded)))
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(colour == .white ? Color.white : colour)
+                .padding(.leading, Size.gap)
         }
+        .padding(.leading, Size.leadingPad)
+        .frame(width: Size.width(percent: window.percentUsed),
+               height: NotchLayout.AgentChip.height, alignment: .leading)
+        .background(
+            ZStack {
+                Capsule().fill(Color(white: 0.19))
+                Capsule().fill(Color(white: 0.12)).padding(1)
+            }
+        )
         .animation(.easeInOut(duration: 0.3), value: window.percentUsed)
     }
 }
@@ -497,7 +542,7 @@ struct NotchCardPage: View {
         }
     }
 
-    /// The same card view the floating panel draws, typed out once. Coming
+    /// The card, typed out once. Coming
     /// back to a card already read shows it whole.
     private func cardBody(_ card: InfoCard) -> some View {
         let reveal = TypewriterReveal(title: card.title, body: card.body)

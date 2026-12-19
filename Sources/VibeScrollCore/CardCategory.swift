@@ -6,7 +6,7 @@ import Foundation
 /// an agent is doing and decides *when* a card may appear; this one describes
 /// the card and decides nothing about timing. Keeping them apart is what lets
 /// the catalogue be anything at all — today it is television — without the
-/// event pipeline, the face or the pacing gates noticing.
+/// event pipeline or the pacing gates noticing.
 ///
 /// Adding a case means adding it here **and** in the backend's `CATEGORIES`.
 /// Server-first is safe: `CardBundle` skips a card whose category this build

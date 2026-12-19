@@ -107,9 +107,9 @@ struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            FaceSection()
             SoundsSection()
             QuotaSection()
+            AntigravityQuotaSection()
         }
         .formStyle(.grouped)
         .onAppear {
@@ -186,62 +186,25 @@ struct SetupChecklist: View {
     }
 }
 
-/// The face's settings.
-/// Floating face or notch.
-///
-/// The notch row is there on every Mac and disabled on those without one, so
-/// the option is discoverable rather than missing — and so somebody with the
-/// lid closed can see why their notch choice is showing a floating face.
+/// The notch's one setting, and what happens on a Mac without one.
 struct AppearanceSection: View {
-    @ObservedObject private var display = DisplayStyleStore.shared
+    @ObservedObject private var display = NotchDisplay.shared
 
     var body: some View {
         Section {
-            Picker("Show vibeScroll", selection: Binding(
-                get: { display.preferred ?? .floating },
-                set: { display.preferred = $0 }
-            )) {
-                Text("As a floating face").tag(DisplayStyle.floating)
-                Text("In the notch").tag(DisplayStyle.notch)
-            }
-            .pickerStyle(.radioGroup)
-            .disabled(!display.notchAvailable)
-
             Toggle("Hide in full-screen apps", isOn: $display.hidesInFullscreen)
-                .disabled(display.effective != .notch)
+                .disabled(!display.notchAvailable)
         } header: {
-            Text("Appearance")
+            Text("Notch")
         } footer: {
             Text(footer).font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private var footer: String {
-        if !display.notchAvailable {
-            return display.preferred == .notch
-                ? String(localized: "No notched display is connected, so the face is floating for now. It moves back into the notch when the built-in display returns.")
-                : String(localized: "This display has no notch, so the face floats. The notch style is available on MacBooks with a camera notch.")
-        }
-        return String(localized: "Both show the same sessions, cards and tasks. In the notch, the session quota and running agents sit beside the camera and a dot marks a waiting card; hover to open, click to keep it open. The menu bar icon is hidden there — right-click the notch for its menu.")
-    }
-}
-
-struct FaceSection: View {
-    @ObservedObject private var cards = CardController.shared
-
-    var body: some View {
-        Section {
-            Toggle("Keep the face on screen when nothing is running",
-                   isOn: $cards.showsFaceWhenIdle)
-            Toggle("Follow the pointer with its eyes",
-                   isOn: $cards.followsPointer)
-        } header: {
-            Text("Face")
-        } footer: {
-            Text("The face shows what your agents are doing, how the week's quota is going, and how long you have been at it. Asleep it still says something \u{2014} that vibeScroll is running and nothing else is. The eyes only follow while the pointer is over the face, and cost nothing the rest of the time.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        display.notchAvailable
+            ? String(localized: "The quota and running agents sit beside the camera, and a dot marks a waiting card; hover to open, click to keep it open. Right-click the notch for the menu.")
+            : String(localized: "No notched display is connected, so vibeScroll lives in the menu bar for now. The notch comes back with the built-in display.")
     }
 }
 
@@ -342,6 +305,47 @@ struct QuotaSection: View {
         case .critical: return .red
         case .warning: return .orange
         case .normal, .unknown: return .primary
+        }
+    }
+}
+
+/// The Antigravity quota probe's switch and reading. Its own section, so its
+/// footer can say exactly what it reads, the way Claude's does.
+struct AntigravityQuotaSection: View {
+    @ObservedObject private var probe = AntigravityUsageProbe.shared
+
+    var body: some View {
+        Section {
+            Toggle("Track Antigravity quota", isOn: $probe.enabled)
+
+            if probe.enabled {
+                if let snapshot = probe.snapshot {
+                    ForEach(snapshot.windows, id: \.kind) { window in
+                        LabeledContent(window.label) { reading(window) }
+                    }
+                } else if let error = probe.lastError {
+                    Text(error).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Checking\u{2026}").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } footer: {
+            Text("Asks Antigravity's own language server, on this Mac, how much of each model pool is left \u{2014} with the token Antigravity writes for its editor. Nothing leaves your computer. Read-only, off unless you turn it on, and quiet while Antigravity is closed. It is not a published interface, so an Antigravity update can stop it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func reading(_ window: QuotaWindow) -> some View {
+        HStack(spacing: 8) {
+            Text("\(window.percentUsed)% used")
+                .monospacedDigit()
+                .foregroundStyle(window.isExhausted ? Color.red : .primary)
+            if let resetsAt = window.resetsAt {
+                Text("resets \(resetsAt, style: .relative)")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
         }
     }
 }

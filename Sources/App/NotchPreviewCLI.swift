@@ -9,7 +9,7 @@ import VibeScrollCore
 /// state with sample data and leaves it there, writing nothing, so its cost
 /// can be read off `top` without the snapshots in the way.
 ///
-/// Like `vibescroll face`, a development affordance: whether the island sits
+/// A development affordance: whether the island sits
 /// flush with the camera and reads at a glance cannot be judged from a test.
 /// It uses the real window on the real notch, fed sample sessions and a sample
 /// card, so what lands in the files is what the app draws.
@@ -38,13 +38,12 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func walk() async {
-        let store = DisplayStyleStore.shared
+        let store = NotchDisplay.shared
         store.start()
         guard store.notchAvailable else {
             FileHandle.standardError.write(Data("No notched display connected.\n".utf8))
             exit(1)
         }
-        store.preferred = .notch
         let notch = NotchWindowController.shared
         let now = Date()
 
@@ -54,19 +53,18 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Nothing running: the right wing is folded away.
-        CardController.shared.displayStyleChanged()
+        CardController.shared.notchAvailabilityChanged()
         await pause(1.2)
         save("0-idle")
 
         let sessions = [
-            AgentSession(id: "a", agentKind: .claude, project: "/Users/me/Desktop/vibescrol",
+            AgentSession(id: "a", agentKind: .claude, project: "/Users/me/code/web-app",
                          state: .working, source: .hook, updatedAt: now,
                          stateSince: now.addingTimeInterval(-340), tokens: 182_000),
-            AgentSession(id: "b", agentKind: .codex, project: "/Users/me/code/RuView",
+            AgentSession(id: "b", agentKind: .codex, project: "/Users/me/code/api-gateway",
                          state: .waiting, source: .hook, updatedAt: now,
                          stateSince: now.addingTimeInterval(-45)),
         ]
-        FaceModel.shared.update(sessions: sessions)
         CardController.shared.consider(sessions: sessions, now: now)
         await pause(1.0)
         save("1-collapsed")
@@ -97,25 +95,23 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
         notch.collapse()
         await pause(0.8)
 
-        // Idle with the face told not to stay out: the ring goes too, and a
-        // card still waiting does not bring it back. Bare notch both times.
-        let keep = CardController.shared.showsFaceWhenIdle
-        CardController.shared.showsFaceWhenIdle = false
+        // Idle: no quota beside the camera, and a card still waiting does
+        // not bring it back. Bare notch both times.
         notch.model.inbox.arrived(cardID: "idle-card", alreadyVisible: false)
         await pause(0.8)
         save("2c-idle-unread")
         notch.model.inbox.viewed()
         await pause(0.8)
         save("2d-idle")
-        CardController.shared.showsFaceWhenIdle = keep
 
         CardController.shared.consider(sessions: sessions, now: now)
         await pause(0.8)
 
         let card = InfoCard(
-            id: "preview-card", category: .breakingBad,
-            title: "Heisenberg's hat was a costume department accident",
-            body: "The pork-pie hat was picked to hide Bryan Cranston's shaved head between takes. It became the most recognisable prop of the show.")
+            // A real card from the catalogue: this frame is a README screenshot.
+            id: "bb-jesse-was-written-to-die", category: .breakingBad,
+            title: "Jesse was written to die in season one",
+            body: "The plan was to kill him off early. Aaron Paul's performance changed it, and the show became a two-hander instead of one man's story.")
         CardController.shared.preview(card)
         notch.collapse()
         await pause(0.8)
@@ -159,9 +155,15 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
 
         // A chip per agent: one Claude beside one Antigravity reads as one of
         // each, not "2" under whichever spoke last.
+        // Named like real projects: these frames are the README's screenshots.
+        let projects: [String: (name: String, minutes: Double)] = [
+            "c1": ("checkout-api", 12), "c2": ("design-system", 3), "g1": ("mobile-app", 7),
+            "x1": ("data-pipeline", 21), "d1": ("docs-site", 2), "d2": ("infra", 5)]
         func live(_ id: String, _ kind: AgentKind, _ state: AgentState = .working) -> AgentSession {
-            AgentSession(id: id, agentKind: kind, project: "/Users/me/code/\(id)",
-                         state: state, source: .hook, updatedAt: now)
+            AgentSession(id: id, agentKind: kind,
+                         project: "/Users/me/code/\(projects[id]?.name ?? id)",
+                         state: state, source: .hook, updatedAt: now,
+                         stateSince: now.addingTimeInterval(-60 * (projects[id]?.minutes ?? 1)))
         }
         CardController.shared.consider(sessions: [live("c1", .claude), live("g1", .antigravity)], now: now)
         await pause(1.0)
@@ -199,6 +201,33 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
         await pause(1.0)
         save("14-subagents-per-agent")
 
+        // Antigravity's quota beside Claude's: a chip each, its icon in the
+        // ring. Its tightest pool on the chip.
+        AntigravityUsageProbe.shared.showSample(QuotaSnapshot(
+            provider: "antigravity", displayName: "Antigravity",
+            windows: [QuotaWindow(kind: "gemini", percentUsed: 23, severity: .unknown,
+                                  resetsAt: now.addingTimeInterval(9000), isActive: true),
+                      QuotaWindow(kind: "claude", percentUsed: 0, severity: .unknown,
+                                  resetsAt: now.addingTimeInterval(18000), isActive: true)],
+            checkedAt: now))
+        CardController.shared.consider(sessions: [live("c1", .claude), live("g1", .antigravity)], now: now)
+        await pause(1.0)
+        save("15-two-quotas")
+        notch.model.inbox.arrived(cardID: "quota-card", alreadyVisible: false)
+        await pause(0.6)
+        save("15b-two-quotas-dot")
+        notch.model.inbox.viewed()
+        notch.expand(page: .sessions)
+        await pause(1.0)
+        save("15c-two-quotas-open")
+        notch.collapse()
+        await pause(0.8)
+        // Antigravity still open, but only Claude working: its quota stays out.
+        CardController.shared.consider(sessions: [live("c1", .claude)], now: now)
+        await pause(1.0)
+        save("15d-antigravity-idle")
+        AntigravityUsageProbe.shared.showSample(nil)
+
         // Back to one agent: the wing shrinks to its usual width.
         CardController.shared.consider(sessions: [live("c1", .claude)], now: now)
         await pause(1.0)
@@ -211,7 +240,7 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
     /// One state, sample data, no snapshots, until killed.
     private func hold(_ state: String, notch: NotchWindowController, now: Date) async {
         CardController.shared.consider(sessions: [
-            AgentSession(id: "a", agentKind: .claude, project: "/Users/me/Desktop/vibescrol",
+            AgentSession(id: "a", agentKind: .claude, project: "/Users/me/code/web-app",
                          state: .working, source: .hook, updatedAt: now,
                          stateSince: now.addingTimeInterval(-340), tokens: 182_000),
         ], now: now)

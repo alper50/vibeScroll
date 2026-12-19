@@ -1,19 +1,134 @@
+<div align="center">
+
+<img src="docs/images/notch-sessions.png" alt="The vibeScroll notch opened on its Sessions page: a Claude and an Antigravity session, each agent's quota beside the camera" width="600">
+
 # vibeScroll
 
-A macOS menu bar app that watches your AI coding agents and, while they work,
-hands you something short to read: a true, one-glance fact about one of twenty
-TV shows — from Game of Thrones and Breaking Bad to Dark, Medcezir and Behzat Ç.
-`CardCategory` has the full list.
+**Your AI coding agents, living in the MacBook notch.**
 
-What the agent is doing sets the rhythm — a card waits until an agent has
-settled into one kind of work, and the same kind of work does not trigger
-another for a while. The shows take turns. The card never takes focus, never
-blocks the agent, and paces itself so it stays pleasant instead of chatty.
+See who is working, who is waiting on you and how much quota is left — at a glance, beside the camera.
+While they work, it hands you one short, true thing to read.
 
-The interface and the cards follow the Mac's language: English and Turkish.
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple&logoColor=white)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![Languages](https://img.shields.io/badge/languages-English%20%C2%B7%20T%C3%BCrk%C3%A7e-8A2BE2)
 
-Supports 12 agents through their own hook systems, plus a universal wrapper for
-anything else.
+</div>
+
+---
+
+## Highlights
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Every agent at a glance.** A chip per agent beside the camera — its own app
+icon and how many of its sessions are live. It turns orange the moment one is
+waiting on you, and subagents are counted on the agent they belong to.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/images/notch-agents.png" alt="Closed notch with Claude, Antigravity and Gemini chips; the Antigravity chip is orange because it is waiting" width="100%">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Quota beside the camera.** Claude Code's session window and Antigravity's
+model pools, each as its agent's icon inside a ring of how much is used — so
+two percentages are never confused. A quota shows only while its agent works.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/images/notch-closed.png" alt="Closed notch with a Claude quota chip at 62% and an Antigravity quota chip at 23%" width="100%">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Hover to open.** Three pages drop out of the notch: **Sessions** (click a
+row to jump to its window), **Card** and **Tasks**. Leave and it folds back;
+click and it stays open.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/images/notch-subagents.png" alt="Open notch on the Sessions page, with subagent counts on each row" width="100%">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Something to read while you wait.** A true, one-glance fact about one of
+twenty TV shows — from Breaking Bad and Dark to Medcezir and Behzat Ç. — paced
+by what the agent is doing. It never takes focus and never opens by itself: a
+dot on the notch says one is waiting.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/images/notch-card.png" alt="Open notch on the Card page, showing a Breaking Bad card" width="100%">
+
+</td>
+</tr>
+</table>
+
+And the rest:
+
+- **A task queue** that spends quota that would otherwise expire unused: each prompt runs in its own git worktree and branch, when the quota allows — and waits, saying why, when it does not. Nothing is ever pushed or merged.
+- **Sounds** for a submitted prompt, a finished turn, an agent waiting and running out of quota — system sounds, bundled clips, or a folder of your own picked at random.
+- **Never in the way.** The hook always exits 0, so a monitoring tool can never stall or block your agent.
+- **English and Turkish**, following the Mac's language — interface and cards alike.
+
+## Supported agents
+
+**Claude Code** · **Codex** · **Gemini CLI** · **Cursor** · **Windsurf** ·
+**Antigravity** · **Copilot** · **Kiro** · **Droid** · **Opencode** ·
+**Grok Build** · **Pi**
+
+Twelve agents, each through its own hook system, installed from **Settings → Integrations**.
+Anything else can be wrapped: `vibescroll run -- <your command>`.
+
+## Quick start
+
+```bash
+git clone https://github.com/alper50/vibeScroll.git
+cd vibeScroll
+./scripts/build-app.sh
+open build/vibeScroll.app
+```
+
+The first launch opens **Settings**: install the hook for each agent you use
+under **Integrations**, and that is it. Quota tracking for Claude Code and
+Antigravity is off until you turn it on under **Quota**.
+
+Requires macOS 13 or later and a MacBook with a camera notch. With no notched
+display connected — the lid closed on an external monitor — vibeScroll moves to
+the menu bar until the built-in display returns.
+
+## Contents
+
+[How it works](#how-it-works) ·
+[Layout](#layout) ·
+[Running it](#running-it) ·
+[Subagents](#subagents) ·
+[Sounds](#sounds) ·
+[Quota](#quota) ·
+[Task queue](#task-queue) ·
+[Permissions](#permissions) ·
+[The notch](#the-notch) ·
+[Content](#content) ·
+[Languages](#languages) ·
+[Tuning what you see](#tuning-what-you-see) ·
+[Not built yet](#not-built-yet) ·
+[Attribution](#attribution)
 
 ## How it works
 
@@ -33,7 +148,7 @@ AppDaemon  →  SessionStore  →  CategoryResolver  →  TopicCategory
                           ContentStore (cached catalogue, in the device's language)
                                                         │  (which: least recently shown, any show)
                                                         ▼
-                                              the floating card
+                                              the notch
 ```
 
 Two rules the whole design follows:
@@ -50,9 +165,9 @@ Two rules the whole design follows:
 | Path | What |
 | --- | --- |
 | `Sources/VibeScrollCore/` | Pure logic: event decoding, state machine, category resolution, pacing. No AppKit, fully tested. |
-| `Sources/App/` | The macOS app: daemon, menu bar, card panel, settings — plus the `hook` and `run` CLI roles. |
+| `Sources/App/` | The macOS app: daemon, notch, menu bar, settings — plus the `hook` and `run` CLI roles. |
 | `Resources/Localization/` | The interface's string catalogue (English source, Turkish translations). |
-| `Tests/` | 389 tests over the core. |
+| `Tests/` | Unit tests over the core (`swift test`). |
 
 The cards are served by a separate repository,
 [vibeScroll-backend](../vibeScroll-backend). The two are coupled only by an
@@ -246,8 +361,20 @@ is keyed off `percent >= 100`, which cannot drift when they rename a label. An
 unrecognised severity is treated as unknown rather than critical, so a field
 added later cannot trigger false alarms.
 
-This probe is off by default and is the only part of vibeScroll that reads a
-credential or contacts a provider. It is read-only — the token is never written
+**Antigravity, opt-in too.** Settings → General → Quota also has *Track
+Antigravity quota*. Antigravity's editor asks its own language server — on
+this Mac — how much of each model's quota is left; this asks the same server,
+on `127.0.0.1`, with the per-run token Antigravity writes for its editor in
+`~/.gemini/antigravity/daemon/`. Models share pools (every Gemini model one,
+the Claude models Antigravity offers another), so the reading is one window
+per pool, named after the family in it. The notch shows the tightest; the
+tooltip, Settings and the session list show the rest. The response also
+carries the account's name and email; they are never read. With Antigravity
+closed there is no server, and the chip leaves rather than going stale. It is
+an internal interface, so an update can stop it.
+
+The Claude probe is off by default and, with the Antigravity one, is the only
+part of vibeScroll that reads a credential or contacts a provider. It is read-only — the token is never written
 back or refreshed — but the endpoint is not a published API and the request
 identifies itself as Claude Code, so it can stop working without notice. That
 trade is stated in the Settings footer too, so it can be judged without reading
@@ -351,147 +478,60 @@ them, and they need no removing. And folder access at the macOS level
 (Desktop, Documents, Downloads) belongs to the editor or terminal, not the
 agent — the screen links to that pane of System Settings instead.
 
-## The face
+## The notch
 
-A small face lives in its own window on the desktop, and the card panel hangs
-off it when there is a card. Two windows because the two have opposite
-lifetimes: the face is continuous and the card is occasional. Sharing one meant
-the card's size dictated the face's, and dismissing either had to argue about
-the other.
+vibeScroll draws in one place: an island around the MacBook's camera notch.
 
-The face grows while the pointer is over it, and shows a session-count badge
-there. The *window* never resizes — only the blob inside it does. Resizing the
-window is the obvious approach and it flickers: shrinking moves the frame out
-from under the pointer, which ends the hover, which grows it again. Holding the
-frame at the larger size means the hover target only ever gains area, so there
-is nothing to oscillate.
+- **Left of the camera** — a quota chip per provider with a reading: the
+  agent's icon inside a ring of how much is used, then the percentage, so
+  Claude's figure and Antigravity's are told apart at a glance.
+- **Right of the camera** — a chip per agent with live sessions: its own app
+  icon, read from the installed app (Claude, Antigravity, Cursor, …), or a
+  two-letter monogram when it is command-line only, and how many of its
+  sessions are live — so one Claude and one Antigravity read as one of each.
+  A chip turns orange while one of its sessions is waiting. Past three agents
+  the rest fold into "+N".
 
-By default it stays out even when nothing is running, asleep — which is still
-information: vibeScroll is up and no agent is. Settings turns that off, in
-which case the face arrives with the first session and leaves with the last.
+Either wing is as wide as what is in it, never a fixed slot with black to
+spare, and a wing with nothing to show folds back into the notch — so there is
+never black beside the camera saying nothing. A quota chip shows only while its
+agent has a live session, beside that agent's chip on the other side:
+Antigravity open but idle keeps its quota out of the notch. With nothing
+running the island is the bare notch.
 
-It is drawn on a circle of the system's own material rather than bare on the
-wallpaper. The features are drawn in the accent colour; on a wallpaper near that
-colour they would simply disappear, and the material handles light and dark for
-free.
-
-It exists because the card pool is finite and the signals worth showing are not.
-Four things drive it, and none of them is visible anywhere else:
-
-| Signal | Read from | What it does |
-| --- | --- | --- |
-| Agent state | `AgentState` | Sets the resting face. `waiting` is the most alert one — being noticed is the point of that state. |
-| Weekly pace | `QuotaPace.overspend` | Spending ahead of the clock furrows the brow. 85% spent is alarming on Tuesday and fine on Sunday night, so the percentage alone is not the signal. |
-| Thrash | `topicSince` | An agent circling one topic for forty minutes. Only `working` sessions count: a session parked in `waiting` has held its topic for as long as *you* took to answer. |
-| Fatigue | `createdAt`, `TranscriptAPIError` | Session length and recent rate limits, whichever is worse. Three limits in an hour shows immediately rather than waiting for the clock. |
-
-The expression is five numbers — brow angle, eye openness, mouth curve, strain,
-energy — rather than a named mood. Named moods have to be resolved against each
-other the moment two signals disagree, and every answer is arbitrary: a face
-that is both tired and over budget is neither "tired" nor "worried". Numbers
-add, so it lands between them, and the drawing interpolates instead of cutting.
-Pressures accumulate freely and are clamped once at the end, so the order they
-are applied in cannot matter.
-
-An unmeasured budget is neutral, not alarmed. `TaskRunway` refuses to launch
-without a quota reading because the risk there is spending unsupervised; here
-the only risk is a wrong face, and looking worried about a budget nobody
-measured would be a lie.
-
-Everything is drawn with SwiftUI shapes — no sprite, no asset, no licence. That
-is deliberate: AgentPet's pet gallery was left behind partly over exactly that
-question.
-
-The drawing follows small-icon rules rather than chasing realism, because the
-face is about 50pt on screen and an eye is a few points across. No feature ends
-in a point — every line has round caps and joins — lines never go below about
-1.7pt, and there is one layer of ink with no outline or engraving. An earlier
-version tapered brows and mouth to tips and gave the eyes almond corners; at
-this size every one of those details fell below a pixel and came out as
-jaggies. Strain only hints in colour: above half strain the accent colour
-turns at most a quarter of the way round the hue wheel towards orange — a
-violet — because each pressure already has a feature of its own and a face that
-went fully orange read as an alarm. The turn is in OKLCH rather than RGB, where
-a mix of two near-complements passes through grey. Blinking is skipped entirely under Reduce Motion rather than slowed,
-the same call `TypewriterReveal` makes about its reveal.
-
-The tongue — out when the agents are burning tokens fast — is not held still
-either. How far out it is belongs to the mood; where the tip is belongs to
-`TongueMotion`, which every few seconds picks a short gesture: creep to a
-corner of the mouth and stay, work the tip side to side, or draw it in and push
-it back out. Each is under a second and then it holds, because any animation
-over the face re-blurs the orb behind it for as long as it runs — the blink's
-trade, made again. It comes out over the lower lip from under the upper one,
-rather than sitting inside the mouth as a pink patch.
-
-`vibescroll face` opens a window for tuning it: sliders for the five numbers,
-and ten scenarios that run real input through the real pipeline, so what appears
-there is what the desktop would show.
-
-## Floating or in the notch
-
-The face can sit in either of two places, chosen once on first launch and
-changeable under **Settings → General → Appearance**:
-
-- **Floating** — the face in its own orb, anywhere on the desktop, with the
-  card hanging off it. What vibeScroll has always been.
-- **In the notch** — the session quota as a ring with its percentage on one
-  side of the camera; on the other, a chip per agent with live sessions —
-  its own app icon, read from the installed app (Claude, Antigravity, Cursor,
-  …), or a two-letter monogram when it is command-line only — and how many of
-  its sessions are live, so one Claude and one Antigravity read as one of
-  each. A chip turns orange while one of its sessions is waiting. The wing
-  grows to fit a second and third chip; past three agents the rest fold into
-  "+N". No face: the
-  notch is for glancing, and a number reads faster. Hovering opens three
-  pages — **Sessions**, **Card** and **Tasks** — and leaving closes them; a
-  click opens them and keeps them open until a click elsewhere.
-
-Opening grows the island mostly downward and a little sideways, on a spring
-that overshoots slightly — the pop — with the pages already laid out
+Hovering opens three pages — **Sessions**, **Card** and **Tasks** — and
+leaving closes them; a click opens them and keeps them open until a click
+elsewhere. Hovering always opens on **Sessions** — a glance is for the agents —
+while a click lands on the card when one is waiting, and otherwise wherever you
+left it. Opening grows the island mostly downward and a little sideways, on a
+spring that overshoots slightly — the pop — with the pages already laid out
 underneath and uncovered as it grows. Closing uses a spring that does not
-bounce. Pages slide sideways,
-by tab or by dragging. A wing with nothing to show folds back into the
-notch — the right one with no agent running, the left one with no quota
-reading — so there is never black beside the camera saying nothing. When
-nothing is running and *Keep the face on screen when nothing is running* is
-off, the quota ring leaves with the agents, the way the floating face does, and
-the island is the bare notch. A waiting card is never a mark of its own — it is
-a dot on the quota ring, or on the agent's icon when there is no ring, and on
-the card tab once open.
+bounce. Pages slide sideways, by tab or by dragging.
 
-Only the presentation changes. Sessions, cards, the face's mood, quota and the
-queue are the same objects either way, and `CardController.syncPanel` is the
-one place that decides which windows draw them.
+Cards do not unfold on their own. A dot appears on the outermost quota chip —
+or on the first agent's icon when there is none — and on the card tab, and
+stays until the card page is opened. Closing the island ends any browsing, so
+automatic cards carry on.
 
-In the notch style the menu bar icon is hidden — the notch is already the
+The menu bar icon is hidden while the notch shows — the notch is already the
 always-visible surface — and its menu opens on a right-click of the notch
-instead. It comes back with the floating style, including the automatic
-fallback when the lid closes. A panel hidden by hand returns when vibeScroll is
-opened again, or when the next agent starts.
+instead. A notch hidden by hand returns when vibeScroll is opened again, or
+when the next agent starts. With no notched display connected — the lid closed
+on an external monitor — there is no island: the menu bar icon comes back and
+is the way in until the built-in display returns. `CardController.syncPanel` is
+the one place that decides which of the two is on screen.
 
-In the notch, cards do not unfold on their own. A dot appears on the quota
-ring and stays until the card page is opened. Hovering always opens on
-**Sessions** — a glance is for the agents — while a click lands on the card
-when one is waiting, and otherwise wherever you left it. Closing the
-island ends any browsing, so automatic cards carry on.
-
-The question is only asked on a Mac with a notched display. Without one the
-notch option is shown disabled. If the notch style was chosen and the notched
-display goes away — the lid closed on an external monitor — the face floats
-until it comes back, and the preference is left alone.
-
-Cost: the island is a black fill rather than a material, the face's clocks do
-not run at all in this style, the closed island redraws only when the quota or
-the agents change, and nothing in the open pages exists while it is closed.
-The window is sized once for the largest the island can become and never
-resized; only the shape animates. Everything outside the shape is transparent
-and passes clicks through to the menu bar. *Hide in full-screen apps* leaves
-`.fullScreenAuxiliary` off the window so the window server keeps it off
-full-screen Spaces — nothing is polled and no private API is read.
+Cost: the island is a black fill rather than a material, the closed island
+redraws only when the quota or the agents change, and nothing in the open pages
+exists while it is closed. The window is sized once for the largest the island
+can become and never resized; only the shape animates. Everything outside the
+shape is transparent and passes clicks through to the menu bar. *Hide in
+full-screen apps* leaves `.fullScreenAuxiliary` off the window so the window
+server keeps it off full-screen Spaces — nothing is polled and no private API
+is read.
 
 `vibescroll notch <dir>` draws the island in each state on the real notch and
-writes PNGs, the same kind of affordance as `vibescroll face`. The flared-top
+writes PNGs — the screenshots in this README come from it. The flared-top
 shape follows [claude-notch-tracker](https://github.com/stevemcqueenz/claude-notch-tracker)
 and [pookify](https://github.com/eyadhammouda/pookify) (both MIT).
 
@@ -561,8 +601,7 @@ for the two to disagree.
 
 A few things are deliberately left alone: show titles (proper nouns, shipped
 under the same name in both languages — except Money Heist, which Turkey knows
-as La Casa de Papel, and Muhteşem Yüzyıl, which abroad is Magnificent Century), agent and brand names, the
-`vibescroll face` developer window, CLI usage text, task logs, and the
+as La Casa de Papel, and Muhteşem Yüzyıl, which abroad is Magnificent Century), agent and brand names, CLI usage text, task logs, and the
 instructions appended to queued prompts — those are read by a model, not a
 person.
 
@@ -606,16 +645,16 @@ Card text is revealed character by character, locally — there is no streaming
 involved, just a timed reveal. Click the card to skip to the end, and the effect
 is disabled entirely when the system asks for reduced motion.
 
-The panel is as tall as the card's text, between 120pt and 200pt. It is sized
+The card page is as tall as the card's text, between 120pt and 200pt. It is sized
 once, when the card arrives, by laying the card's own view out off screen with
 the finished text (`CardMeasure`) — so it never grows while the text is still
 writing, and the measurement cannot drift from what is drawn. A fixed 200pt
 used to leave the average card about a quarter empty.
 
-The **list** button in the card header (and *Show all sessions* in the menu bar)
-switches the same panel to every live session: a status dot, the agent, the
-project, tokens burned, and how long it has been in that state. The panel grows with the number
-of sessions, capped so an ambient surface never takes over the screen.
+The **Sessions** page (and *Show all sessions* in the menu) lists every live
+session: a status dot, the agent, the project, tokens burned, and how long it
+has been in that state. The page grows with the number of sessions, capped so
+the island never takes over the screen.
 
 Clicking a session opens the window it is running in. How precisely that lands
 depends on the host, and the row only becomes clickable when it can do

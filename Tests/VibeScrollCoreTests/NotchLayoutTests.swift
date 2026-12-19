@@ -1,30 +1,7 @@
 import XCTest
 @testable import VibeScrollCore
 
-final class DisplayStyleTests: XCTestCase {
-
-    // MARK: - Which style is on screen
-
-    func testTheNotchNeedsANotch() {
-        XCTAssertEqual(DisplayStyle.effective(preferred: .notch, notchAvailable: true), .notch)
-        // Lid closed on an external display: fall back rather than vanish.
-        XCTAssertEqual(DisplayStyle.effective(preferred: .notch, notchAvailable: false), .floating)
-    }
-
-    func testFloatingIsTheDefault() {
-        XCTAssertEqual(DisplayStyle.effective(preferred: nil, notchAvailable: true), .floating,
-                       "nothing chosen yet means what the app has always been")
-        XCTAssertEqual(DisplayStyle.effective(preferred: .floating, notchAvailable: true), .floating)
-    }
-
-    func testTheQuestionIsOnlyAskedWhereThereIsAChoice() {
-        XCTAssertTrue(DisplayStyle.shouldAsk(preferred: nil, notchAvailable: true))
-        XCTAssertFalse(DisplayStyle.shouldAsk(preferred: nil, notchAvailable: false),
-                       "one style, nothing to choose")
-        XCTAssertFalse(DisplayStyle.shouldAsk(preferred: .floating, notchAvailable: true),
-                       "answered once, never again")
-        XCTAssertFalse(DisplayStyle.shouldAsk(preferred: .notch, notchAvailable: true))
-    }
+final class NotchLayoutTests: XCTestCase {
 
     // MARK: - Geometry
 
@@ -116,10 +93,13 @@ final class DisplayStyleTests: XCTestCase {
         XCTAssertEqual(NotchLayout.wing + one,
                        NotchLayout.agentWingWidth(wing([.claude])) + NotchLayout.AgentChip.trailingMargin,
                        "the same margin past the chip as past two")
-        XCTAssertLessThan(NotchLayout.quotaWingGrowth, 0, "the ring draws its wing in too")
-        XCTAssertEqual(NotchLayout.wing + NotchLayout.quotaWingGrowth,
-                       NotchLayout.AgentChip.inset + NotchLayout.quotaRingSize
-                           + NotchLayout.AgentChip.trailingMargin)
+        let claudeQuota = [NotchLayout.QuotaBadge(
+            kind: .claude, window: QuotaWindow(kind: "session", percentUsed: 62, severity: .normal,
+                                               resetsAt: nil, isActive: true))]
+        XCTAssertEqual(NotchLayout.wing + NotchLayout.quotaWingGrowth(claudeQuota),
+                       NotchLayout.quotaWingWidth(claudeQuota) + NotchLayout.AgentChip.trailingMargin,
+                       "the quota wing ends the same margin past its chip")
+        XCTAssertEqual(NotchLayout.quotaWingGrowth([]), 0)
         XCTAssertEqual(NotchLayout.wingInset(state: .expanded, hasContent: true, growth: one), 0,
                        "a drawn-in wing still opens to the full width")
         XCTAssertLessThan(NotchLayout.wingInset(state: .collapsed, hasContent: true, growth: one),
@@ -202,16 +182,6 @@ final class DisplayStyleTests: XCTestCase {
         XCTAssertNil(NotchLayout.quotaWindow(in: nil), "no reading, nothing to show")
     }
 
-    func testTheQuotaGoesWithTheAgentsWhenIdleIsNotKept() {
-        XCTAssertTrue(NotchLayout.showsQuota(hasReading: true, agentsLive: true, keepWhenIdle: false))
-        XCTAssertFalse(NotchLayout.showsQuota(hasReading: true, agentsLive: false, keepWhenIdle: false),
-                       "idle: the ring leaves with the agents, like the floating face")
-        XCTAssertTrue(NotchLayout.showsQuota(hasReading: true, agentsLive: false, keepWhenIdle: true),
-                      "asked to stay out when idle: it stays")
-        XCTAssertFalse(NotchLayout.showsQuota(hasReading: false, agentsLive: true, keepWhenIdle: true),
-                       "no reading, nothing to draw")
-    }
-
     func testWithoutASessionWindowTheTightestIsShown() {
         let snapshot = QuotaSnapshot(provider: "codex", displayName: "Codex", windows: [
             QuotaWindow(kind: "weekly_all", percentUsed: 40, severity: .normal, resetsAt: nil, isActive: true),
@@ -286,5 +256,63 @@ final class DisplayStyleTests: XCTestCase {
         XCTAssertTrue(inbox.hasUnread, "the same card still being there changes nothing")
         inbox.cardChanged(to: nil)
         XCTAssertFalse(inbox.hasUnread, "dismissed unread: nothing left to point at")
+    }
+
+    // MARK: - The quota wing
+
+    private func reading(_ provider: String, _ windows: [(String, Int)]) -> QuotaSnapshot {
+        QuotaSnapshot(provider: provider, displayName: provider.capitalized,
+                      windows: windows.map {
+                          QuotaWindow(kind: $0.0, percentUsed: $0.1, severity: .unknown,
+                                      resetsAt: nil, isActive: true)
+                      },
+                      checkedAt: Date())
+    }
+
+    private func live(_ kinds: AgentKind...) -> NotchLayout.AgentSummary? {
+        NotchLayout.agentSummary(for: kinds.enumerated().map { index, kind in
+            AgentSession(id: "\(index)", agentKind: kind, state: .working, source: .hook, updatedAt: Date())
+        })
+    }
+
+    func testEachProvidersQuotaWearsItsOwnAgentsIcon() {
+        let badges = NotchLayout.quotaBadges(for: [
+            reading("claude", [("weekly_all", 40), ("session", 62)]),
+            reading("antigravity", [("gemini", 23), ("claude", 0)]),
+        ], live: live(.claude, .antigravity))
+        XCTAssertEqual(badges.map(\.kind), [.claude, .antigravity], "Claude's first, as given")
+        XCTAssertEqual(badges[0].window.kind, "session", "Claude's chip is its session window")
+        XCTAssertEqual(badges[1].window.percentUsed, 23,
+                       "Antigravity's is its tightest pool: the one that will stop you")
+    }
+
+    func testAReadingNoAgentOwnsHasNoChip() {
+        XCTAssertEqual(NotchLayout.quotaBadges(for: [reading("someone", [("session", 10)])],
+                                               live: live(.claude, .antigravity)), [])
+        XCTAssertEqual(NotchLayout.quotaBadges(for: [reading("antigravity", [])],
+                                               live: live(.antigravity)), [])
+    }
+
+    func testAQuotaShowsOnlyWhileItsAgentHasALiveSession() {
+        let readings = [reading("claude", [("session", 62)]), reading("antigravity", [("gemini", 23)])]
+        XCTAssertEqual(NotchLayout.quotaBadges(for: readings, live: live(.claude)).map(\.kind), [.claude],
+                       "Antigravity open but idle: its quota stays out")
+        XCTAssertEqual(NotchLayout.quotaBadges(for: readings, live: live(.antigravity)).map(\.kind),
+                       [.antigravity], "and the other way round")
+        XCTAssertEqual(NotchLayout.quotaBadges(for: readings, live: live(.codex)), [],
+                       "an agent with no reading of its own shows no one else's")
+        XCTAssertEqual(NotchLayout.quotaBadges(for: readings, live: nil), [], "nothing running, no quota")
+    }
+
+    func testTwoQuotaChipsWidenTheLeftWingWithinTheWindow() {
+        let one = NotchLayout.quotaBadges(for: [reading("claude", [("session", 62)])], live: live(.claude))
+        let two = NotchLayout.quotaBadges(for: [reading("claude", [("session", 100)]),
+                                                reading("antigravity", [("gemini", 100)])],
+                                          live: live(.claude, .antigravity))
+        XCTAssertGreaterThan(NotchLayout.quotaWingGrowth(two), NotchLayout.quotaWingGrowth(one))
+        XCTAssertLessThan(NotchLayout.quotaWingGrowth(two), NotchLayout.maxAgentWingGrowth,
+                          "the widest pair, both at 100%, is not clipped by the cap")
+        XCTAssertGreaterThan(NotchLayout.QuotaChip.width(percent: 100),
+                             NotchLayout.QuotaChip.width(percent: 9), "wider by its digits")
     }
 }

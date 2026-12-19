@@ -2,10 +2,9 @@ import Foundation
 
 /// Where a rate-limit window stands relative to the clock.
 ///
-/// Shared because two very different features ask the same question: the task
-/// queue needs it to decide whether spending more is responsible, and the face
-/// needs it to decide whether to look worried. Duplicating the arithmetic would
-/// let the gate and the expression drift into disagreeing about the same week.
+/// The task queue asks it to decide whether spending more is responsible, and
+/// the session window it names is the one the notch shows. One copy of the
+/// arithmetic, so the two cannot disagree about which window is which.
 public enum QuotaPace {
 
     /// Window identifiers meaning "the rolling few-hour allowance".

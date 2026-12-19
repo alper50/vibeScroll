@@ -210,12 +210,14 @@ final class AppDaemon: ObservableObject {
             title: String(localized: "\(project) hit a rate limit"),
             body: String(localized: "The agent gave up after exhausting its retries."))
         SoundSettings.shared.play(.quota)
-        // The face carries the pattern a dismissed notification cannot: three
-        // of these in an hour is a different day from one.
-        FaceModel.shared.noteRateLimit()
-        ReactionModel.shared.noteRateLimit()
-        CardController.shared.raise(.rateLimited(count: FaceModel.shared.rateLimitsThisHour))
+        // The notch carries the pattern a dismissed notification cannot:
+        // three of these in an hour is a different day from one.
+        rateLimits = rateLimits.filter { now.timeIntervalSince($0) <= 3600 } + [now]
+        CardController.shared.raise(.rateLimited(count: rateLimits.count))
     }
+
+    /// Rate limits in the last hour, for the moment that counts them.
+    private var rateLimits: [Date] = []
 
     private func feedCodexUsage(for event: AgentEvent) {
         // Stop bypasses the throttle: the final turn's tokens land right before
@@ -356,15 +358,10 @@ final class AppDaemon: ObservableObject {
 
     private func notifyIfNeeded(before: AgentState?, session: AgentSession) {
         guard session.state != before else { return }
-        // Before the queue-owned check below: a queued task's own session is
-        // still worth a flicker on the face even when it is not worth a
-        // notification, because the face is where you look, not what you
-        // dismiss.
-        ReactionModel.shared.note(transition: before, to: session.state)
-        // Alongside the face, and gated the same way: the reaction is the
-        // flicker, the moment is the sentence. `before == nil` is the only
-        // honest reading of "started" — a session already `working` when the
-        // app launched did not start just now.
+        // A queued task's own session is still worth a remark in the notch
+        // even when it is not worth a notification. `before == nil` is the
+        // only honest reading of "started" — a session already `working` when
+        // the app launched did not start just now.
         switch session.state {
         case .working where before == nil || before == .registered:
             CardController.shared.raise(
@@ -427,7 +424,6 @@ final class AppDaemon: ObservableObject {
     private func refresh() {
         sessions = store.sorted
         StatusBarController.shared.updateStatus(sessions)
-        FaceModel.shared.update(sessions: sessions)
         CardController.shared.consider(sessions: sessions)
     }
 }

@@ -5,7 +5,7 @@ import Foundation
 /// This decides *when* a card appears, not *which* one: a topic has to hold for
 /// the dwell time and clear its own cooldown before the scheduler draws from
 /// the catalogue, which is described by the separate `CardCategory`. The topic
-/// also names the work in the face's remarks and the session context line.
+/// also names the work in the notch's remarks and the session context line.
 ///
 /// Keep the set small and behavioural ("what is happening"), not technological
 /// ("which language"), so it stays meaningful regardless of stack. It never

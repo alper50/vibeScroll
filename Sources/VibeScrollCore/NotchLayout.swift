@@ -1,41 +1,6 @@
 import Foundation
 
-/// How vibeScroll sits on screen: the floating face, or folded into the notch.
-///
-/// Only the presentation changes. Sessions, cards, the face's mood, quota and
-/// the task queue are the same objects either way; this decides which windows
-/// draw them.
-public enum DisplayStyle: String, CaseIterable, Sendable {
-    /// The face in its own orb, anywhere on the desktop, with the card hanging
-    /// off it. What vibeScroll has always been.
-    case floating
-    /// The face beside the camera housing, opening downward like the notch
-    /// itself growing.
-    case notch
-
-    /// What is actually on screen.
-    ///
-    /// The notch style needs a notch. With none connected — the lid closed on
-    /// an external display, say — the face falls back to floating rather than
-    /// disappearing, and the preference is left alone so the notch comes back
-    /// by itself when the built-in display does.
-    public static func effective(preferred: DisplayStyle?, notchAvailable: Bool) -> DisplayStyle {
-        guard preferred == .notch, notchAvailable else { return .floating }
-        return .notch
-    }
-
-    /// Whether to ask which style somebody wants.
-    ///
-    /// Only while nothing has been chosen, and only where there is a choice to
-    /// make: a Mac without a notch has one style, and a question with one
-    /// answer is a formality. Left unanswered there, so the question comes up
-    /// the first time the app starts with a notched display.
-    public static func shouldAsk(preferred: DisplayStyle?, notchAvailable: Bool) -> Bool {
-        preferred == nil && notchAvailable
-    }
-}
-
-/// Geometry for the notch style.
+/// Geometry for the notch island — the one place vibeScroll draws.
 ///
 /// The window is a fixed transparent box around the notch, sized for the
 /// largest the island can grow to, and never resized — the island animates its
@@ -101,16 +66,6 @@ public enum NotchLayout {
     /// on the camera whichever wing grows.
     public static func frameWidth(notchWidth: Double) -> Double {
         openWidth(notchWidth: notchWidth) + maxAgentWingGrowth * 2
-    }
-
-    /// Whether the closed island shows the quota ring.
-    ///
-    /// While an agent is running or waiting, always. Idle, only when the face
-    /// was asked to stay out when nothing is running: otherwise the ring goes
-    /// with the agents, the same way the floating face leaves. A card waiting
-    /// to be read does not keep it either: idle means the bare notch.
-    public static func showsQuota(hasReading: Bool, agentsLive: Bool, keepWhenIdle: Bool) -> Bool {
-        hasReading && (agentsLive || keepWhenIdle)
     }
 
     /// One agent's share of the live sessions.
@@ -231,8 +186,7 @@ public enum NotchLayout {
         public static let subagentSpacing: Double = 5
         public static let subagentGlyph: Double = 10
         public static let subagentDigit: Double = 6.5
-        /// From the notch to the first piece in a wing — a chip, or the
-        /// quota ring.
+        /// From the notch to the first chip, in either wing.
         public static let inset: Double = 4
         /// Black kept past the last piece once the wing has grown. The wing
         /// itself already ends 4pt past its slot (the edge inset less the
@@ -270,9 +224,9 @@ public enum NotchLayout {
             + AgentChip.spacing * Double(max(0, pieces.count - 1))
     }
 
-    /// The most the agent wing grows past `wing`. Bounded so the window,
-    /// which is sized once, can hold it: enough for three chips that each
-    /// carry a subagent count.
+    /// The most a wing grows past `wing`. Bounded so the window, which is
+    /// sized once, can hold it: enough for three agent chips that each carry
+    /// a subagent count.
     public static let maxAgentWingGrowth: Double = 136
 
     /// How far a wing holding `contentWidth` (measured from the notch's
@@ -291,12 +245,67 @@ public enum NotchLayout {
         return wingGrowth(contentWidth: agentWingWidth(wing))
     }
 
-    /// The quota ring's diameter.
-    public static let quotaRingSize: Double = 26
+    // MARK: - The quota wing
 
-    /// The left wing, drawn in to the ring hugging the notch.
-    public static var quotaWingGrowth: Double {
-        wingGrowth(contentWidth: AgentChip.inset + quotaRingSize)
+    /// One provider's quota in the left wing: whose it is, and the window
+    /// the closed island shows for it.
+    public struct QuotaBadge: Equatable, Sendable {
+        /// The agent whose icon the ring goes round.
+        public let kind: AgentKind
+        public let window: QuotaWindow
+
+        public init(kind: AgentKind, window: QuotaWindow) {
+            self.kind = kind
+            self.window = window
+        }
+    }
+
+    /// A badge per provider with a reading, in the order given — for the
+    /// agents in `live` only. Each quota chip pairs with that agent's chip in
+    /// the right wing: Antigravity's quota is not shown while only Claude is
+    /// working, and with nothing running there is no quota beside the
+    /// camera. The session list's footer follows the same rule.
+    public static func quotaBadges(for snapshots: [QuotaSnapshot], live: AgentSummary?) -> [QuotaBadge] {
+        let liveKinds = Set(live?.breakdown.map(\.kind) ?? [])
+        return snapshots.compactMap { snapshot in
+            guard let window = quotaWindow(in: snapshot),
+                  let kind = QuotaSummary.coveredKinds(provider: snapshot.provider).first,
+                  liveKinds.contains(kind)
+            else { return nil }
+            return QuotaBadge(kind: kind, window: window)
+        }
+    }
+
+    /// Sizes of a quota chip: the agent's icon inside a ring showing how much
+    /// is used, then the percentage. The same capsule as an agent chip, so
+    /// the two wings read as one design — and the icon says, without a word,
+    /// whose quota the number is.
+    public enum QuotaChip {
+        public static let ring: Double = 18
+        public static let ringLine: Double = 2
+        public static let icon: Double = 12
+        public static let leadingPad: Double = 1
+        public static let gap: Double = 3
+        /// The "%" after the digits, at its smaller font.
+        public static let percentSign: Double = 6.5
+
+        public static func width(percent: Int) -> Double {
+            leadingPad + ring + gap + AgentChip.digit * AgentChip.digits(percent)
+                + percentSign + AgentChip.trailingPad
+        }
+    }
+
+    /// The width the quota chips take, from the notch's edge outward.
+    public static func quotaWingWidth(_ badges: [QuotaBadge]) -> Double {
+        guard !badges.isEmpty else { return 0 }
+        return AgentChip.inset
+            + badges.map { QuotaChip.width(percent: $0.window.percentUsed) }.reduce(0, +)
+            + AgentChip.spacing * Double(badges.count - 1)
+    }
+
+    /// How far the left wing grows, or draws in, to fit its chips.
+    public static func quotaWingGrowth(_ badges: [QuotaBadge]) -> Double {
+        badges.isEmpty ? 0 : wingGrowth(contentWidth: quotaWingWidth(badges))
     }
 
     /// The quota the closed island shows: the rolling session window — the

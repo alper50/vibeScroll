@@ -42,7 +42,7 @@ final class StatusBarController {
         rebuildMenu()
     }
 
-    /// Shown in the floating style only. In the notch the notch itself is
+    /// Shown only when there is no notch to draw in. With one, the notch is
     /// the always-visible surface, and a second glyph a few centimetres away
     /// saying the same count is clutter; its menu moves to a right-click on
     /// the notch (`NotchWindowController`), so nothing on it is lost.

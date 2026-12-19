@@ -148,10 +148,9 @@ final class MomentTests: XCTestCase {
     // MARK: - Layout
 
     func testAMomentIsShorterThanATeachingCard() {
-        // Two lines in a card-sized panel is mostly empty panel — shorter than
+        // Two lines in a card-sized page is mostly empty page — shorter than
         // even the shortest card, so a remark never looks like an announcement.
-        XCTAssertLessThan(CardLayout.panelHeight(for: .moment),
-                          CardLayout.panelHeight(for: .card(contentHeight: 0.1)))
-        XCTAssertGreaterThan(CardLayout.panelHeight(for: .moment), 0)
+        XCTAssertLessThan(CardLayout.momentHeight, CardLayout.cardHeight(fitting: 0.1))
+        XCTAssertGreaterThan(CardLayout.momentHeight, 0)
     }
 }

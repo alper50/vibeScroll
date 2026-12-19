@@ -142,21 +142,4 @@ final class QuotaSummaryTests: XCTestCase {
         XCTAssertEqual(summary?.windows.first?.severity, .warning)
         XCTAssertEqual(summary?.windows.first?.isExhausted, false)
     }
-
-    // MARK: - Layout follows
-
-    func testTheFooterChangesThePanelHeight() {
-        // The footer is carried in the panel's size rather than overlapping the
-        // list; without this the last row sits behind it.
-        XCTAssertEqual(
-            CardLayout.panelHeight(for: .sessions(count: 8, hasQuota: true))
-                - CardLayout.panelHeight(for: .sessions(count: 8, hasQuota: false)),
-            CardLayout.quotaFooterHeight, accuracy: 0.001)
-    }
-
-    func testTheFooterCannotPushThePanelPastItsCeiling() {
-        XCTAssertLessThanOrEqual(
-            CardLayout.panelHeight(for: .sessions(count: 40, hasQuota: true)),
-            CardLayout.maxListHeight)
-    }
 }

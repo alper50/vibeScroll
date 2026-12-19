@@ -7,7 +7,7 @@ import Foundation
 /// times and read as "this session has used 58%", which is not a thing that
 /// exists. It belongs under the list, attached to the list rather than to a row.
 ///
-/// The harder half is attribution. Only Claude Code has a quota probe, so a
+/// The harder half is attribution. Only some agents have a quota probe, so a
 /// list holding a Claude session and a Codex session must not let one figure
 /// look like it covers both. Three cases, and the difference between them is
 /// the whole type:
@@ -16,7 +16,7 @@ import Foundation
 ///  - everything on screen is covered → the figure needs no owner's name
 ///  - some of it is covered → name the owner, and say how many it leaves out
 ///
-/// Pure, like `QuotaPace` and `FaceMood`, so each of those cases is a test
+/// Pure, like `QuotaPace`, so each of those cases is a test
 /// rather than a thing to check by opening the panel and squinting.
 public enum QuotaSummary {
 
@@ -25,8 +25,16 @@ public enum QuotaSummary {
     /// Strictly Claude Code. Droid and Cursor run Claude models against their
     /// own billing, and the probe reads Claude Code's own sign-in — claiming
     /// their sessions were covered by it would be a straightforward lie.
+    ///
+    /// Antigravity's reading comes from Antigravity's own language server,
+    /// so it covers Antigravity's sessions — and only those, even though
+    /// Antigravity also offers Claude models: its pools are its own.
     public static func coveredKinds(provider: String) -> Set<AgentKind> {
-        provider == "claude" ? [.claude] : []
+        switch provider {
+        case "claude": return [.claude]
+        case "antigravity": return [.antigravity]
+        default: return []
+        }
     }
 
     /// One window, reduced to what a 340pt footer can show.
@@ -105,5 +113,29 @@ public enum QuotaSummary {
             attribution: untracked > 0 ? snapshot.displayName : nil,
             untrackedCount: untracked,
             windows: Array(windows))
+    }
+
+    /// Several providers' readings for one footer.
+    ///
+    /// One reading with something on screen is the single case above. More
+    /// than one, and each is named — two percentages side by side with no
+    /// owner are exactly the confusion this type exists to prevent — and each
+    /// keeps only its first window, so the line still fits. Sessions covered
+    /// by none of them are counted once.
+    public static func summarise(
+        sessions: [AgentSession], snapshots: [QuotaSnapshot], limit: Int = 3
+    ) -> [Summary] {
+        let each = snapshots.compactMap { snapshot in
+            summarise(sessions: sessions, snapshot: snapshot, limit: limit).map { (snapshot, $0) }
+        }
+        guard each.count > 1 else { return each.map(\.1) }
+        let covered = each.reduce(into: Set<AgentKind>()) {
+            $0.formUnion(coveredKinds(provider: $1.0.provider))
+        }
+        let untracked = sessions.filter { !covered.contains($0.agentKind) }.count
+        return each.map { snapshot, summary in
+            Summary(attribution: snapshot.displayName, untrackedCount: untracked,
+                    windows: Array(summary.windows.prefix(1)))
+        }
     }
 }

@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 import VibeScrollCore
 
-/// The notch style: the face beside the camera, opening downward on a click.
+/// The notch island: quota and agents beside the camera, opening downward on
+/// a hover or a click.
 ///
-/// A second presentation of the same state, not a second app. What is shown —
-/// the sessions, the card, the mood, the queue — is decided by `CardController`
-/// and the models behind it exactly as for the floating face; this decides
-/// only how it is drawn around the notch.
+/// What is shown — the sessions, the card, the queue — is decided by
+/// `CardController` and the models behind it; this decides only how it is
+/// drawn around the notch.
 ///
 /// **One fixed window.** The panel is sized once for the largest the island
 /// can become and never resized. The island animates its own shape inside it,
@@ -43,8 +43,8 @@ final class NotchWindowController: NSObject {
 
     // MARK: - Visibility
 
-    /// Called by `CardController.syncPanel` with the same answer the floating
-    /// face gets: up while there is anything to watch, down when put away.
+    /// Called by `CardController.syncPanel`: up unless put away by hand or
+    /// there is no notch.
     func setVisible(_ visible: Bool) {
         wantsVisible = visible
         model.inbox.cardChanged(to: CardController.shared.current?.id)
@@ -52,7 +52,7 @@ final class NotchWindowController: NSObject {
     }
 
     private func present() {
-        guard let notch = DisplayStyleStore.shared.notch else { return }
+        guard let notch = NotchDisplay.shared.notch else { return }
         let panel = panel ?? makePanel()
         self.panel = panel
         model.geometry = notch
@@ -91,11 +91,15 @@ final class NotchWindowController: NSObject {
 
     /// Display arrangement changed: follow the notch to wherever it now is.
     func relayout() {
-        guard let panel, let notch = DisplayStyleStore.shared.notch else { return }
+        guard let panel, let notch = NotchDisplay.shared.notch else { return }
         model.geometry = notch
         panel.setFrame(frame(for: notch), display: true)
     }
 
+    // Not optimised: the Swift 6.3 optimiser crashes on this function in
+    // release builds, folding the layout constants it inlines from
+    // `NotchLayout`. It runs once per display change, so nothing is lost.
+    @_optimize(none)
     private func frame(for notch: NotchScreen) -> NSRect {
         let size = NotchLayout.windowSize(notchWidth: notch.notchWidth,
                                           notchHeight: notch.notchHeight)
@@ -114,7 +118,7 @@ final class NotchWindowController: NSObject {
     func applySpaceBehaviour() {
         guard let panel else { return }
         var behaviour: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        if !DisplayStyleStore.shared.hidesInFullscreen { behaviour.insert(.fullScreenAuxiliary) }
+        if !NotchDisplay.shared.hidesInFullscreen { behaviour.insert(.fullScreenAuxiliary) }
         panel.collectionBehavior = behaviour
     }
 
@@ -315,11 +319,11 @@ final class NotchWindowController: NSObject {
 
     /// A card reached the notch.
     ///
-    /// The island does not open for it. A dot appears on the quota ring (or
+    /// The island does not open for it. A dot appears on the quota chip (or
     /// the agent's icon) and stays until the card page is opened — somebody reading their editor
     /// gets a glance's worth of signal, not a panel.
     func cardArrived(_ card: InfoCard, automatic: Bool) {
-        guard DisplayStyleStore.shared.effective == .notch else { return }
+        guard NotchDisplay.shared.notchAvailable else { return }
         let inFront = model.state == .expanded && model.page == .card
         model.inbox.arrived(cardID: card.id, alreadyVisible: inFront || !automatic)
     }
@@ -327,8 +331,8 @@ final class NotchWindowController: NSObject {
 
 // MARK: - Model
 
-/// What the island is doing. Kept apart from `CardController` because none of
-/// it means anything to the floating face.
+/// What the island is doing: open or closed, and which page. Kept apart from
+/// `CardController`, which decides what there is to show.
 @MainActor
 final class NotchModel: ObservableObject {
     @Published var state: NotchLayout.State = .collapsed
@@ -377,25 +381,27 @@ final class NotchModel: ObservableObject {
         guard shown else { return Island(width: width, height: height, leading: wing, trailing: wing) }
         return Island(width: width, height: height,
                       leading: room + NotchLayout.wingInset(state: state, hasContent: hasLeftContent,
-                                                            growth: NotchLayout.quotaWingGrowth),
+                                                            growth: quotaWingGrowth),
                       trailing: room + NotchLayout.wingInset(state: state, hasContent: hasRightContent,
                                                              growth: agentWingGrowth))
     }
 
-    /// The session quota, when the probe has a reading.
-    var quota: QuotaWindow? { NotchLayout.quotaWindow(in: UsageProbe.shared.snapshot) }
-
-    /// The quota ring, when it belongs on screen: see `NotchLayout.showsQuota`.
-    /// With nothing to show the island is just the notch, and hovering it
-    /// still opens the pages.
-    var showsQuota: Bool {
-        NotchLayout.showsQuota(hasReading: quota != nil, agentsLive: hasRightContent,
-                               keepWhenIdle: CardController.shared.showsFaceWhenIdle)
+    /// A quota chip per provider with a reading, for the agents with live
+    /// sessions only: see `NotchLayout.quotaBadges`.
+    var quotaBadges: [NotchLayout.QuotaBadge] {
+        NotchLayout.quotaBadges(for: QuotaReadings.snapshots, live: agents)
     }
 
-    /// The left wing: the quota ring. A waiting card does not hold a wing
+    /// Whether the left wing has a chip to show. With nothing to show the
+    /// island is just the notch, and hovering it still opens the pages.
+    var showsQuota: Bool { !quotaBadges.isEmpty }
+
+    /// The left wing: the quota chips. A waiting card does not hold a wing
     /// out on its own; it is a dot on whatever is already showing.
     var hasLeftContent: Bool { showsQuota }
+
+    /// How far the left wing has grown, or drawn in, to fit its chips.
+    var quotaWingGrowth: Double { showsQuota ? NotchLayout.quotaWingGrowth(quotaBadges) : 0 }
 
     /// Who the live sessions belong to, for the right wing.
     var agents: NotchLayout.AgentSummary? {
@@ -418,7 +424,7 @@ final class NotchModel: ObservableObject {
         switch page {
         case .sessions:
             guard !cards.sessions.isEmpty else { return NotchLayout.minPageHeight }
-            let footer = cards.quotaSummary == nil ? 0 : CardLayout.quotaFooterHeight + 6
+            let footer = cards.quotaSummaries.isEmpty ? 0 : CardLayout.quotaFooterHeight + 6
             return Double(cards.sessions.count) * CardLayout.rowHeight + footer + Self.pageInset
         case .card:
             if cards.mode == .categories {

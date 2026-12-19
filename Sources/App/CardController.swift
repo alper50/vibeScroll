@@ -32,8 +32,8 @@ final class CardController: ObservableObject {
     /// until its material runs out.
     private var activeCategory: CardCategory?
 
-    /// What the panel is showing.
-    enum Mode { case card, sessions, categories }
+    /// What the card page is showing: a card, or the show picker.
+    enum Mode { case card, categories }
     @Published private(set) var mode: Mode = .card
 
     /// Every live session, refreshed by the daemon. Kept up to date even while
@@ -44,8 +44,6 @@ final class CardController: ObservableObject {
     @Published var enabled: Bool = (UserDefaults.standard.object(forKey: enabledKey) as? Bool) ?? true {
         didSet {
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
-            // Cards off, face unaffected: they are separate features that
-            // happen to share a window.
             // The gate is reset alongside the scheduler: a session that
             // started while cards were off should not count against the first
             // moment after they come back.
@@ -54,52 +52,6 @@ final class CardController: ObservableObject {
     }
 
     private static let enabledKey = "vibescroll.cardsEnabled"
-
-    /// Whether the face stays out when nothing is running.
-    ///
-    /// On by default. The face asleep is still telling you something — that
-    /// vibeScroll is running and no agent is — and an app whose only surface
-    /// appears once you have already started working is hard to trust is
-    /// working at all.
-    @Published var showsFaceWhenIdle: Bool =
-        (UserDefaults.standard.object(forKey: faceWhenIdleKey) as? Bool) ?? true
-    {
-        didSet {
-            UserDefaults.standard.set(showsFaceWhenIdle, forKey: Self.faceWhenIdleKey)
-            syncPanel()
-        }
-    }
-
-    /// Whether the eyes follow the pointer while it is over the face.
-    ///
-    /// On by default, and cheap to leave on: it is driven by mouse-move events
-    /// and does nothing at all when nothing is over the face. Off is still
-    /// worth offering — a face that watches the cursor is charming to some
-    /// people and distracting to others, and that is not a judgement the app
-    /// gets to make for anyone.
-    @Published var followsPointer: Bool =
-        (UserDefaults.standard.object(forKey: followsPointerKey) as? Bool) ?? true
-    {
-        didSet {
-            UserDefaults.standard.set(followsPointer, forKey: Self.followsPointerKey)
-            // Turning it off with the pointer already on the face would
-            // otherwise leave the eyes stuck where they last looked. It governs
-            // the idle flicks too: somebody who asked for still eyes meant
-            // still, not "still except when you are not looking".
-            if !followsPointer {
-                GazeModel.shared.stopIdleMotion()
-                GazeModel.shared.rest()
-            } else if FaceMotion.running {
-                // Only while a face is on screen. In the notch style there
-                // are no eyes to move, and `FaceMotion` starts this when the
-                // floating face comes back.
-                GazeModel.shared.startIdleMotion()
-            }
-        }
-    }
-
-    private static let faceWhenIdleKey = "vibescroll.showFaceWhenIdle"
-    private static let followsPointerKey = "vibescroll.faceFollowsPointer"
 
     /// Starts from what was read in earlier runs, so a relaunch carries on
     /// through the catalogue instead of opening on the same first card.
@@ -123,33 +75,17 @@ final class CardController: ObservableObject {
     /// is the pool, least recently shown first, so the shows take turns.
     func consider(sessions: [AgentSession], now: Date = Date()) {
         // Recorded before any gate: the sessions list must stay live even when
-        // cards are paused, the user is browsing, or the list itself is open.
-        let previousCount = self.sessions.count
+        // cards are paused or the user is browsing.
         let wasEmpty = self.sessions.isEmpty
         self.sessions = sessions
-        // A first session brings the panel back after everything went quiet;
-        // the last one leaving takes it away again.
-        if wasEmpty != sessions.isEmpty {
-            if !sessions.isEmpty {
-                suppressed = false
-            } else if mode == .sessions {
-                // The list has nothing left to list. `openSessions` already
-                // refuses to open an empty one, so leaving this one up would
-                // contradict it — and "No active agents" is not what somebody
-                // who asked to see their agents wants left on screen. Back to
-                // the card if there is one, closed if there is not.
-                mode = .card
-            }
-            syncPanel()
-        } else if mode == .sessions, sessions.count != previousCount {
-            // Otherwise only resize when the row count actually changed: the
-            // daemon refreshes several times a second and resizing on every
-            // tick would make the panel visibly jitter.
+        // A first session brings a notch put away by hand back.
+        if wasEmpty, !sessions.isEmpty {
+            suppressed = false
             syncPanel()
         }
         // Read before the gates below, and deliberately not remembered past
         // them: "they have all just stopped" is true for a moment, and a gate
-        // that held it would have the face announce it once cards came back on
+        // that held it would have the notch announce it once cards came back on
         // — about something that finished half an hour ago.
         let justWentQuiet = noteWorkingCount(sessions, now: now)
 
@@ -192,12 +128,12 @@ final class CardController: ObservableObject {
         present(card, context: context, automatic: false)
     }
 
-    /// What the session list should say about quota, or `nil` when there is
-    /// nothing honest to say — the probe is off, or nothing on screen is
-    /// covered by it. Recomputed on read: both inputs are already published,
+    /// What the session list should say about quota, one entry per provider,
+    /// or none when there is nothing honest to say — the probes are off, or
+    /// nothing on screen is covered by them. Recomputed on read: both inputs are already published,
     /// and the alternative is a third copy of them to keep in step.
-    var quotaSummary: QuotaSummary.Summary? {
-        QuotaSummary.summarise(sessions: sessions, snapshot: UsageProbe.shared.snapshot)
+    var quotaSummaries: [QuotaSummary.Summary] {
+        QuotaSummary.summarise(sessions: sessions, snapshots: QuotaReadings.snapshots)
     }
 
     /// Shows that actually have cards, with their counts.
@@ -253,7 +189,7 @@ final class CardController: ObservableObject {
         present(card, context: [], automatic: false)
         // The notch does not open for cards by itself, but a preview is
         // somebody asking to see one.
-        if DisplayStyleStore.shared.effective == .notch {
+        if NotchDisplay.shared.notchAvailable {
             NotchWindowController.shared.expand(page: .card)
         }
     }
@@ -272,7 +208,7 @@ final class CardController: ObservableObject {
     ///
     /// Only `working` counts. A session sitting in `waiting` has stopped for as
     /// long as you have taken to answer it, which is not the room going quiet —
-    /// it is the room waiting for you, and the face already says that.
+    /// it is the room waiting for you, and the notch already says that.
     private func noteWorkingCount(_ sessions: [AgentSession], now: Date) -> Bool {
         let working = sessions.filter { $0.state == .working }.count
         defer { previousWorkingCount = working }
@@ -308,7 +244,7 @@ final class CardController: ObservableObject {
         raiseQuietCheckIn(now: now)
     }
 
-    /// The face making conversation when there is nothing to report.
+    /// The notch making conversation when there is nothing to report.
     ///
     /// A milestone is recorded only once it actually got through: one the gate
     /// swallowed has not been made, and marking it made would skip it for good.
@@ -360,54 +296,26 @@ final class CardController: ObservableObject {
 
     // MARK: - Modes
 
-    /// Switches the panel to the session list. Suppresses automatic cards for
-    /// the same reason browsing does: the user is looking at something.
-    func showSessions() {
-        mode = .sessions
-        suppressed = false
-        syncPanel()
-    }
-
-    /// Back to the card. If nothing was showing (the list was opened from an
-    /// empty panel) there is nothing to go back to, so close instead.
+    /// Back to the card from the show picker.
     func showCard() {
         mode = .card
         syncPanel()
     }
 
-    /// What a click on the face does: bring the session list up, or put it
-    /// away again. `showCard` is the right way back — with a card underneath
-    /// it returns to that, and with nothing underneath the panel closes, which
-    /// is what "away" means when there was never anything else there.
-    ///
-    /// `suppressed` needs no test here: it hides the face too, so there is no
-    /// face to click while it is set.
-    func toggleSessions() {
-        mode == .sessions ? showCard() : showSessions()
-    }
-
-    /// Whether there is a card to go back to from a list mode.
+    /// Whether there is a card to go back to from the show picker.
     var hasCardBehind: Bool { current != nil }
 
-    /// Opens the list from outside the panel (the menu bar), showing it even
-    /// when no card is on screen.
+    /// Opens the list from the menu bar, in the notch.
     func openSessions() {
-        guard current != nil || !sessions.isEmpty else { return }
-        if DisplayStyleStore.shared.effective == .notch {
-            suppressed = false
-            syncPanel()
-            NotchWindowController.shared.expand(page: .sessions)
-            return
-        }
-        showSessions()
+        guard current != nil || !sessions.isEmpty, NotchDisplay.shared.notchAvailable else { return }
+        suppressed = false
+        syncPanel()
+        NotchWindowController.shared.expand(page: .sessions)
     }
 
     /// Menu bar toggle: away if it is up, back if it is not.
     func togglePanel() {
-        let faceUp = DisplayStyleStore.shared.effective == .notch
-            ? NotchWindowController.shared.isVisible
-            : FaceWindowController.shared.frame != nil
-        if suppressed || !faceUp {
+        if suppressed || !NotchWindowController.shared.isVisible {
             suppressed = false
             syncPanel()
         } else {
@@ -419,12 +327,8 @@ final class CardController: ObservableObject {
         SessionFocus.focus(session)
     }
 
-    /// Closes the card and leaves the face behind.
-    ///
-    /// The close button used to mean "close the panel", which was the same
-    /// thing when the panel was only ever a card. With an always-on face it no
-    /// longer is: dismissing what you have read should not also take away the
-    /// status you were glancing at.
+    /// Closes the card and leaves the notch as it was: dismissing what you
+    /// have read should not also take away the status you were glancing at.
     func dismissCard() {
         current = nil
         context = []
@@ -436,9 +340,7 @@ final class CardController: ObservableObject {
         syncPanel()
     }
 
-    /// Puts the whole panel away until something happens. The menu bar's escape
-    /// hatch, and what an empty session store does on its own.
-    /// Puts both windows away.
+    /// Puts the notch away until something happens. The menu's escape hatch.
     func hidePanel() {
         current = nil
         context = []
@@ -452,16 +354,15 @@ final class CardController: ObservableObject {
     }
 
     /// vibeScroll was opened again while already running. With the menu bar
-    /// icon gone in the notch style, that is the way back after the panel
-    /// has been hidden by hand.
+    /// icon hidden while the notch shows, that is the way back after the
+    /// notch has been hidden by hand.
     func reveal() {
         suppressed = false
         syncPanel()
     }
 
     /// The notch closed. Whatever was being browsed there has been put down,
-    /// so automatic cards may come again — the floating panel gets the same
-    /// from its close button, which the notch does not have.
+    /// so automatic cards may come again.
     func endBrowsing() {
         guard isBrowsing || mode != .card else { return }
         isBrowsing = false
@@ -469,15 +370,10 @@ final class CardController: ObservableObject {
         syncPanel()
     }
 
-    /// The style changed, or the notch came or went with a display.
-    func displayStyleChanged() {
+    /// The notch came or went with a display.
+    func notchAvailabilityChanged() {
         NotchWindowController.shared.collapse()
-        if let current, DisplayStyleStore.shared.effective == .notch {
-            notchCardContentHeight = CardMeasure.contentHeight(
-                of: current, context: context,
-                width: NotchLayout.contentWidth(notchWidth: DisplayStyleStore.shared.notch?.notchWidth
-                                                ?? NotchLayout.fallbackNotchWidth))
-        }
+        if let current { notchCardContentHeight = Self.measure(current, context: context) }
         syncPanel()
     }
 
@@ -486,75 +382,27 @@ final class CardController: ObservableObject {
     /// start is a new reason to be on screen.
     private var suppressed = false
 
-    // MARK: - Panel state
+    // MARK: - On screen
 
-    /// What sits under the face right now.
-    var panelContent: CardLayout.PanelContent {
-        switch mode {
-        case .sessions:
-            return .sessions(count: sessions.count, hasQuota: quotaSummary != nil)
-        case .categories: return .categories(count: browsableCategories.count)
-        // The moment wins while it is up. It is the only content here with an
-        // expiry, so the card it covers is still there when it goes.
-        case .card:     return moment != nil ? .moment
-                            : (current == nil ? .none : .card(contentHeight: cardContentHeight))
-        }
-    }
-
-    /// Which windows belong on screen. The rule itself is in `CardLayout`, so
-    /// the one invariant that broke here — a card with no face under it — is a
-    /// test rather than something you meet by going idle with the list open.
-    private var visibility: CardLayout.PanelVisibility {
-        CardLayout.visibility(
-            content: panelContent,
-            hasSessions: !sessions.isEmpty,
-            hasCard: current != nil,
-            showsFaceWhenIdle: showsFaceWhenIdle,
-            suppressed: suppressed)
-    }
-
-    /// The single place either window is shown or hidden.
+    /// The single place the notch, and the menu bar icon standing in for it,
+    /// is shown or hidden.
     ///
-    /// Two windows with opposite lifetimes: the face is the ambient layer and
-    /// is up whenever there is an agent to watch, while the card is occasional
-    /// and only up when it has something in it.
-    ///
-    /// The notch style draws the same state in one window instead of two: the
-    /// face goes up and down with the same rule, and the card waits inside it
-    /// rather than opening a panel of its own.
+    /// The notch is up whenever it has not been put away by hand. When there
+    /// is nothing to show it is only the notch — no wings, nothing drawn
+    /// beside the camera — and costs nothing, while hovering it still opens
+    /// the sessions and tasks behind it. With no notched display connected
+    /// there is no island, and the menu bar icon is the way in.
     private func syncPanel() {
-        let windows = visibility
-        let notch = DisplayStyleStore.shared.effective == .notch
-        // Only while the floating face is on screen: the notch draws none.
-        FaceMotion.setRunning(windows.face && !notch)
+        let notch = NotchDisplay.shared.notchAvailable
         StatusBarController.shared.setVisible(!notch)
-
-        if notch {
-            FaceWindowController.shared.setVisible(false)
-            CardWindowController.shared.hide()
-            // Up whenever it has not been put away by hand. When there is
-            // nothing to show it is only the notch — no wings, nothing drawn
-            // beside the camera — and costs nothing, while hovering the notch
-            // still opens the sessions and tasks behind it.
-            NotchWindowController.shared.setVisible(!suppressed)
-            return
-        }
-        NotchWindowController.shared.setVisible(false)
-        FaceWindowController.shared.setVisible(windows.face)
-
-        guard windows.card else {
-            CardWindowController.shared.hide()
-            return
-        }
-        CardWindowController.shared.show(height: CardLayout.panelHeight(for: panelContent))
+        NotchWindowController.shared.setVisible(notch && !suppressed)
     }
 
-    /// Puts the face on screen at launch.
+    /// Puts the notch on screen at launch.
     ///
     /// `consider` only syncs when the session list crosses between empty and
-    /// not, which never happens on a quiet machine — so without this the face
-    /// would wait for the first agent even when it is meant to be resting in
-    /// plain sight.
+    /// not, which never happens on a quiet machine — so without this the notch
+    /// would wait for the first agent.
     func start() {
         syncPanel()
         greetOnFirstRun()
@@ -562,9 +410,8 @@ final class CardController: ObservableObject {
 
     private static let welcomedKey = "vibescroll.welcomed"
 
-    /// Once ever, and not on the same turn as the window appearing — the face
-    /// is still fading in, and a card unfolding out of something that is not
-    /// there yet has nothing to unfold from.
+    /// Once ever, and not on the same turn as the window appearing — the
+    /// notch is still sliding in.
     private func greetOnFirstRun() {
         guard !UserDefaults.standard.bool(forKey: Self.welcomedKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.welcomedKey)
@@ -573,28 +420,25 @@ final class CardController: ObservableObject {
         }
     }
 
-    /// The visible card's measured height, taken once when it arrives.
+    /// The visible card's height at the notch island's width, measured once
+    /// when it arrives.
     ///
     /// With the finished text rather than whatever the typewriter has shown so
-    /// far, so the panel is the right size before the first letter and never
+    /// far, so the page is the right size before the first letter and never
     /// grows while the card writes itself out.
-    private(set) var cardContentHeight: Double = CardLayout.maxCardHeight
-    /// The same card laid out at the notch island's width.
     private(set) var notchCardContentHeight: Double = CardLayout.maxCardHeight
 
+    private static func measure(_ card: InfoCard, context: [AgentSession]) -> Double {
+        CardMeasure.contentHeight(
+            of: card, context: context,
+            width: NotchLayout.contentWidth(notchWidth: NotchDisplay.shared.notch?.notchWidth
+                                            ?? NotchLayout.fallbackNotchWidth))
+    }
+
     /// `automatic` is a card the scheduler chose rather than one somebody asked
-    /// for. Only those raise the notch's badge and make the face look up.
+    /// for. Only those raise the notch's badge.
     private func present(_ card: InfoCard, context: [AgentSession], automatic: Bool) {
-        cardContentHeight = CardMeasure.contentHeight(of: card, context: context)
-        // Only when the notch is what will show it: a second off-screen
-        // layout per card is cheap, but not free, and the floating face never
-        // reads this. A style switch mid-card lands on the clamp at worst.
-        if DisplayStyleStore.shared.effective == .notch {
-            notchCardContentHeight = CardMeasure.contentHeight(
-                of: card, context: context,
-                width: NotchLayout.contentWidth(notchWidth: DisplayStyleStore.shared.notch?.notchWidth
-                                                ?? NotchLayout.fallbackNotchWidth))
-        }
+        notchCardContentHeight = Self.measure(card, context: context)
         // Every way a card reaches the screen — automatic, Next, the picker —
         // comes through here, having just been recorded as shown. Saved here
         // once, so no path can forget to.
