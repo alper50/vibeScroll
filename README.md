@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/notch-sessions.png" alt="The vibeScroll notch opened on its Sessions page: a Claude and an Antigravity session, each agent's quota beside the camera" width="600">
+<img src="docs/images/notch-sessions.png" alt="The vibeScroll notch opened on its Sessions page: a Claude session, its fork waiting for an answer, and an Antigravity session, each agent's quota beside the camera" width="600">
 
 # vibeScroll
 
@@ -82,6 +82,8 @@ dot on the notch says one is waiting.
 
 And the rest:
 
+- **Fork a session** with one click: a copy of the conversation so far, opened beside the original, free to try something else. It costs no quota. Claude Code only.
+- **Share a session** as a single file. A teammate drops it on their notch and carries on from where you were, in their own copy of the project — or runs the script inside if they do not have vibeScroll. See [Forking and sharing](#forking-and-sharing).
 - **A task queue** that spends quota that would otherwise expire unused: each prompt runs in its own git worktree and branch, when the quota allows — and waits, saying why, when it does not. Nothing is ever pushed or merged.
 - **Sounds** for a submitted prompt, a finished turn, an agent waiting and running out of quota — system sounds, bundled clips, or a folder of your own picked at random.
 - **Never in the way.** The hook always exits 0, so a monitoring tool can never stall or block your agent.
@@ -124,6 +126,7 @@ the menu bar until the built-in display returns.
 [Task queue](#task-queue) ·
 [Permissions](#permissions) ·
 [The notch](#the-notch) ·
+[Forking and sharing](#forking-and-sharing) ·
 [Content](#content) ·
 [Languages](#languages) ·
 [Tuning what you see](#tuning-what-you-see) ·
@@ -169,30 +172,7 @@ Two rules the whole design follows:
 | `Resources/Localization/` | The interface's string catalogue (English source, Turkish translations). |
 | `Tests/` | Unit tests over the core (`swift test`). |
 
-The cards are served by a separate repository,
-[vibeScroll-backend](../vibeScroll-backend). The two are coupled only by an
-HTTP contract and two shared lists — `CardCategory` and `ContentLanguage` — so
-either can be deployed, rebuilt or replaced without touching the other.
-
 ## Running it
-
-**Backend** — the app ships pointing at the hosted catalogue and needs nothing
-set up. To run your own, see [vibeScroll-backend](../vibeScroll-backend):
-
-```bash
-cd ../vibeScroll-backend
-npm install
-npm start            # http://127.0.0.1:8787
-```
-
-Then point Settings → Content at that address.
-
-The default origin is **https**, and not by preference: the bundle ships
-`NSAllowsLocalNetworking`, so App Transport Security allows plain HTTP to
-loopback and the local network and refuses it anywhere else. Loopback is still
-permitted, which is why the local address above works unchanged.
-
-**App**
 
 ```bash
 ./scripts/build-app.sh
@@ -537,38 +517,22 @@ and [pookify](https://github.com/eyadhammouda/pookify) (both MIT).
 
 ## Content
 
-Cards are authored and served by [vibeScroll-backend](../vibeScroll-backend);
-its README covers the card format and the validator.
-
-What matters on this side is the contract:
+Cards come from a hosted catalogue. The app ships pointing at it, so there is
+nothing to set up. How the app reads it:
 
 - The client fetches `/v1/catalog` once at launch and every six hours, sending
   `If-None-Match` so an unchanged catalogue costs a 304 instead of a download.
 - The request carries `Accept-Language` for the device's language (see
   *Languages*), and each language is cached to its own
   `~/.vibescroll/cache/catalog-<lang>.json`, so the app keeps showing cards
-  with the backend unreachable. A failed refresh is silent by design —
+  with the server unreachable. A failed refresh is silent by design —
   yesterday's cards beat an empty surface.
-- A deployed backend can require a signed request. `ClientSignature` adds an
-  HMAC over `<timestamp>\n<path>` when the build carries a secret, and sends
-  nothing when it does not — so an unconfigured app and an unconfigured server
-  work together out of the box. Set one with
-  `python3 scripts/make-secret.py <secret>`, and the same value in the
-  backend's `VIBESCROLL_SECRETS`.
-
-  This is a turnstile, not a lock: the secret ships inside a downloadable app,
-  so anyone willing to run `strings` on the binary has it. It keeps the endpoint
-  uninteresting to scrapers and labels every request with a client version. The
-  cards are public content; there is nothing here worth pretending otherwise
-  about. A 401 is the one refresh failure reported by name rather than
-  swallowed, because it is the only one that will never resolve itself.
-- `CardCategory` is the shared content vocabulary. Adding a category means
-  adding it there **and** in the backend's `CATEGORIES`. Server-first is safe:
-  an older client skips a card whose category it does not know rather than
-  failing the decode, so the app never has to ship in lockstep with content.
-- `TopicCategory` is *not* shared. It is what an agent is doing — reading,
+- `CardCategory` is the content vocabulary. A card whose category the app does
+  not know is skipped rather than failing the decode, so the app never has to
+  ship in lockstep with content.
+- `TopicCategory` is something else: what an agent is doing — reading,
   testing, version control — and it only decides when a card may appear. It
-  never reaches the backend, so the catalogue can be about anything.
+  never reaches the server, so the catalogue can be about anything.
 
 ## Languages
 
@@ -581,7 +545,7 @@ for the two to disagree.
   `Locale.preferredLanguages` — the same list AppKit picks the interface's
   `.lproj` from — and `ContentStore` sends it as `Accept-Language`. The server
   answers in that language and says so; the answer is cached under the language
-  the server *actually* used, so a backend without Turkish yet cannot leave an
+  the server *actually* used, so a server without Turkish yet cannot leave an
   English catalogue filed as Turkish.
 - **Interface.** `Resources/Localization/Localizable.xcstrings` is a standard
   String Catalog, editable in Xcode. Nobody maintains its keys by hand: the
@@ -652,9 +616,16 @@ writing, and the measurement cannot drift from what is drawn. A fixed 200pt
 used to leave the average card about a quarter empty.
 
 The **Sessions** page (and *Show all sessions* in the menu) lists every live
-session: a status dot, the agent, the project, tokens burned, and how long it
-has been in that state. The page grows with the number of sessions, capped so
-the island never takes over the screen.
+session: a status dot, the agent, the project, the session's own name, tokens
+burned, and how long it has been in that state. The page grows with the number
+of sessions, capped so the island never takes over the screen.
+
+Click a session's name to rename it. For Claude Code and Antigravity the name
+is changed where it is kept, so their own windows show the new one too.
+
+Sessions that have ended stay below the live ones, dimmed, for a day — up to
+eight of them, across restarts — and clicking a Claude Code one picks it up
+again. Sessions archived in the Claude Code extension's history are left out.
 
 Clicking a session opens the window it is running in. How precisely that lands
 depends on the host, and the row only becomes clickable when it can do
@@ -664,7 +635,7 @@ something:
 | --- | --- |
 | Terminal.app, iTerm2 | The exact window **and tab** (both publish a per-tab tty over AppleScript) |
 | Warp | The exact pane, via `WARP_FOCUS_URL` |
-| VS Code, Cursor, Windsurf | The **window** holding that project — these expose no API for selecting a terminal tab |
+| VS Code, Cursor, Windsurf | The **window** holding that project — these expose no API for selecting a terminal tab. A Claude Code session in the extension's own tab opens **exactly** |
 | Anything else | The app is brought to the front |
 
 For the editors, the click opens the session's *workspace* — the folder it
@@ -694,6 +665,47 @@ For an agent running as an IDE extension there is no `TERM_PROGRAM` and no tty
 at all, so the host is identified by `__CFBundleIdentifier`, which Launch
 Services sets on GUI-started processes and children inherit.
 
+## Forking and sharing
+
+Both are on every Claude Code row in the session list. Both leave the original
+alone, even in the middle of an answer.
+
+**Fork** copies the conversation under a new id and opens the copy where the
+original lives: a tab in the editor, or a new terminal tab. Claude Code makes
+the copy itself, without asking the model anything, so it is instant and uses no
+quota. Which session came from which is kept in `~/.vibescroll/forks.jsonl`.
+
+**Share** packs a fork into one zip and opens the macOS share menu, with *Show
+in Finder* for anything that is not in it. At the other end:
+
+- **With vibeScroll** — drop the zip on the notch, or press the import button
+  beside the gear. It looks for the project by its git remote, among the folders
+  Claude Code has been used in, and asks for the folder if it finds none, or
+  more than one. The session then opens in the editor, or in Terminal if no
+  editor has the extension.
+- **Without it** — unzip, then run the script from the project's folder:
+
+  ```bash
+  sh ~/Downloads/vibescroll-<name>/import.sh
+  ```
+
+Either way the session becomes a new one belonging to whoever took it in, on
+their own account and quota. Claude Code has to be installed and signed in.
+
+What to know before sharing one:
+
+- **It is the whole conversation**, and that includes what Claude read and ran:
+  file contents, command output, paths, and your account's email address.
+  Nothing is scanned or removed, except a password or token in the git remote.
+  Share it the way you would share the project itself.
+- **Take in sessions only from people you trust.** What is in the history is
+  what Claude goes on from.
+- **The code does not travel**, only the conversation. The commit is recorded,
+  and you are told when yours is a different one.
+- **A long session starts at its last summary.** Once Claude Code has compacted
+  a conversation, a fork carries the summary and everything after it, not the
+  messages before.
+
 ## Not built yet
 
 Tracked here so the absences are choices on record rather than things nobody
@@ -702,10 +714,11 @@ noticed. Roughly in the order they are worth doing:
 | Gap | Why it matters |
 | --- | --- |
 | **Agent icons in the session list** | Rows read as text labels today. Brand marks would make a six-session list scannable at a glance. |
-| **Session history** | `prune` deletes a session ten minutes after it goes idle. Nothing about what you worked on survives a restart, and it cannot be backfilled — the data you do not record today is gone. |
+| **Session history** | Ended sessions stay in the list for a day and are then forgotten. There is no record of what you worked on last week, and it cannot be backfilled — the data you do not record today is gone. |
+| **Sharing by link** | Sharing is a file today. A link needs a server to hold the session, and with it encryption, expiry and deletion. |
 | **Per-project usage totals** | Tokens are counted per session and then discarded. Rolled up per project and per day they would answer "where did this week go", which nothing else can. |
 | **Auto-update** | Deferred on purpose: it needs a distribution story first — Developer ID signing, notarization and somewhere to host an appcast. Premature before there is anything to update from. |
-| **More languages** | English and Turkish today. A language is three lists — `ContentLanguage`, the backend's `LANGUAGES`, `CFBundleLocalizations` — plus its translations. |
+| **More languages** | English and Turkish today. A language is two lists — `ContentLanguage` and `CFBundleLocalizations` — plus its translations and its cards. |
 
 Deliberately **not** planned:
 

@@ -175,7 +175,7 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
         var waiting = sessions[0]
         waiting.subagents = ["a1": now, "a2": now, "a3": now]
         waiting.mainStoppedAt = now
-        var helper = sessions[1]
+        var helper = sessions[2]
         helper.subagents = ["b1": now]
         CardController.shared.consider(sessions: [waiting, helper], now: now)
         notch.select(.sessions)
@@ -188,12 +188,14 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
         // A chip per agent: one Claude beside one Antigravity reads as one of
         // each, not "2" under whichever spoke last.
         // Named like real projects: these frames are the README's screenshots.
-        let projects: [String: (name: String, minutes: Double)] = [
-            "c1": ("checkout-api", 12), "c2": ("design-system", 3), "g1": ("mobile-app", 7),
-            "x1": ("data-pipeline", 21), "d1": ("docs-site", 2), "d2": ("infra", 5)]
+        let projects: [String: (name: String, title: String?, minutes: Double)] = [
+            "c1": ("checkout-api", "Refund flow", 12), "c2": ("checkout-api", "Refund flow (fork)", 3),
+            "g1": ("mobile-app", "Onboarding", 7), "x1": ("data-pipeline", nil, 21),
+            "d1": ("docs-site", nil, 2), "d2": ("infra", nil, 5)]
         func live(_ id: String, _ kind: AgentKind, _ state: AgentState = .working) -> AgentSession {
             AgentSession(id: id, agentKind: kind,
                          project: "/Users/me/code/\(projects[id]?.name ?? id)",
+                         title: projects[id]?.title,
                          state: state, source: .hook, updatedAt: now,
                          stateSince: now.addingTimeInterval(-60 * (projects[id]?.minutes ?? 1)))
         }
@@ -252,6 +254,11 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
         notch.expand(page: .sessions)
         await pause(1.0)
         save("15c-two-quotas-open")
+        // A fork beside its original: the README's first image.
+        CardController.shared.consider(sessions: [live("c1", .claude), live("c2", .claude, .waiting),
+                                                  live("g1", .antigravity)], now: now)
+        await pause(1.0)
+        save("15e-fork")
         notch.collapse()
         await pause(0.8)
         // Antigravity still open, but only Claude working: its quota stays out.

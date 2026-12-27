@@ -3,7 +3,7 @@ import XCTest
 
 final class ClientSignatureTests: XCTestCase {
 
-    // Produced by the backend's own `sign()` in vibeScroll-backend/src/clientAuth.js.
+    // Produced by the server's own `sign()`.
     // The two implementations are pinned to this vector rather than to each
     // other's prose: a change on either side that breaks the agreement fails
     // here instead of failing silently in production, where a rejected refresh
