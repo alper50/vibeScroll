@@ -11,13 +11,17 @@ struct SessionListView: View {
     // new reading redraws it.
     @ObservedObject private var claudeUsage = UsageProbe.shared
     @ObservedObject private var antigravityUsage = AntigravityUsageProbe.shared
+    @ObservedObject private var forker = SessionForker.shared
+    @ObservedObject private var sharer = SessionSharer.shared
+    /// The session whose name is being typed.
+    @State private var renaming: String?
     /// Run after a row has handed its window forward — the notch folds itself
     /// away, since the thing asked for is now in front.
     var onFocus: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if controller.sessions.isEmpty {
+            if controller.sessions.isEmpty, controller.pastSessions.isEmpty {
                 Spacer()
                 Text("No active agents")
                     .font(.system(size: 11))
@@ -32,6 +36,10 @@ struct SessionListView: View {
                         VStack(spacing: 0) {
                             ForEach(controller.sessions) { session in
                                 row(for: session, now: context.date)
+                            }
+                            // No heading: the grey dot and the dimming say it.
+                            ForEach(controller.pastSessions) { session in
+                                row(for: session, now: context.date).opacity(0.8)
                             }
                         }
                     }
@@ -123,14 +131,18 @@ struct SessionListView: View {
                 .font(.system(size: 11, weight: .medium))
                 .fixedSize()
 
-            if let name = session.displayName {
+            if let name = session.projectName {
                 Text(verbatim: "\u{00B7}").foregroundStyle(.quaternary).font(.system(size: 11))
                 Text(verbatim: name)
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    // Steps back once the session has a name of its own.
+                    .foregroundStyle(session.ownName == nil ? .secondary : .tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .layoutPriority(1)
             }
+
+            sessionName(session)
 
             Spacer(minLength: 4)
 
@@ -169,17 +181,47 @@ struct SessionListView: View {
                 .foregroundStyle(.tertiary)
                 .fixedSize()
 
-            // Only shown when the click can actually land somewhere, so the
-            // list never advertises an action it cannot perform.
-            Image(systemName: "arrow.up.forward.app")
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-                .opacity(clickable ? 1 : 0)
+            if SessionForker.canFork(session) {
+                HStack(spacing: 2) {
+                    rowButton("arrow.branch", help: "Fork: carry on in a copy of this session",
+                              busy: forker.inFlight.contains(session.id)) { forker.fork(session) }
+                    rowButton("square.and.arrow.up", help: "Share: send this session to somebody",
+                              busy: sharer.inFlight.contains(session.id)) { sharer.share(session) }
+                }
+            }
         }
         .frame(height: CardLayout.rowHeight)
         .contentShape(Rectangle())
         .onTapGesture { if clickable { controller.focus(session); onFocus() } }
         .help(clickable ? "Open this session's window" : "")
+    }
+
+    /// The session's own name, after its folder. Clicking the name renames it;
+    /// the rest of the row still opens the session.
+    @ViewBuilder
+    private func sessionName(_ session: AgentSession) -> some View {
+        if renaming == session.id {
+            SessionNameField(name: session.title ?? "") { typed in
+                renaming = nil
+                NotchWindowController.shared.endTextEntry()
+                if let typed { AppDaemon.shared.rename(session, to: typed) }
+            }
+        } else if let name = session.ownName {
+            SessionNameLabel(name: name, editable: SessionRenamer.canRename(session)) {
+                NotchWindowController.shared.beginTextEntry()
+                renaming = session.id
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rowButton(_ symbol: String, help: LocalizedStringKey, busy: Bool,
+                           action: @escaping () -> Void) -> some View {
+        if busy {
+            ProgressView().controlSize(.mini).frame(width: 16, height: 16)
+        } else {
+            RowButton(symbol: symbol, help: help, action: action)
+        }
     }
 
     private func color(for state: AgentState) -> Color {
@@ -190,6 +232,84 @@ struct SessionListView: View {
         case .registered: return .secondary
         case .idle:       return .gray.opacity(0.5)
         }
+    }
+}
+
+/// A session's name. A pencil appears under the pointer where it can be
+/// changed.
+private struct SessionNameLabel: View {
+    let name: String
+    let editable: Bool
+    let rename: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let label = HStack(spacing: 3) {
+            Text(verbatim: name)
+                .font(.system(size: 11))
+                .foregroundStyle(hovering ? .primary : .secondary)
+                .lineLimit(1)
+                // The middle goes, not the end: "(fork 2)" is what tells a
+                // copy from its original.
+                .truncationMode(.middle)
+            if hovering {
+                Image(systemName: "pencil")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if editable {
+            label
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+                .onTapGesture(perform: rename)
+                .help("Rename this session")
+        } else {
+            label
+        }
+    }
+}
+
+/// Typing a session's name. Return keeps it, Escape does not.
+private struct SessionNameField: View {
+    @State var name: String
+    /// The typed name, or `nil` if it was called off.
+    let done: (String?) -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Session name", text: $name)
+            .textFieldStyle(.plain)
+            .font(.system(size: 11))
+            .focused($focused)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.12)))
+            .onSubmit { done(name) }
+            .onExitCommand { done(nil) }
+            // A click in the field is not a click on the row.
+            .onTapGesture { focused = true }
+            .onAppear { DispatchQueue.main.async { focused = true } }
+    }
+}
+
+private struct RowButton: View {
+    let symbol: String
+    let help: LocalizedStringKey
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(hovering ? Color.accentColor : Color.secondary)
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
     }
 }
 

@@ -38,17 +38,32 @@ public struct AntigravityHub: Equatable, Sendable {
         return AntigravityHub(pid: Int32(pid), httpsPort: port, csrfToken: token)
     }
 
-    /// The one request made: the signed-in user's status, which carries each
+    /// The quota request: the signed-in user's status, which carries each
     /// model's quota. Loopback only, whatever the file says.
     public var statusRequest: URLRequest {
+        request("GetUserStatus",
+                body: Data(#"{"metadata":{"ideName":"antigravity","extensionName":"antigravity"}}"#.utf8))
+    }
+
+    /// Names a conversation, the way Antigravity's own list does. Merged into
+    /// what is stored about it, so its other details stay as they are.
+    public func renameRequest(conversationID: String, title: String) -> URLRequest {
+        let body: [String: Any] = ["cascadeId": conversationID,
+                                   "annotations": ["title": title],
+                                   "mergeAnnotations": true]
+        return request("UpdateConversationAnnotations",
+                       body: (try? JSONSerialization.data(withJSONObject: body, options: .sortedKeys)) ?? Data())
+    }
+
+    private func request(_ method: String, body: Data) -> URLRequest {
         var request = URLRequest(url: URL(string:
-            "https://127.0.0.1:\(httpsPort)/exa.language_server_pb.LanguageServerService/GetUserStatus")!)
+            "https://127.0.0.1:\(httpsPort)/exa.language_server_pb.LanguageServerService/\(method)")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 5
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
         request.setValue(csrfToken, forHTTPHeaderField: "X-Codeium-Csrf-Token")
-        request.httpBody = Data(#"{"metadata":{"ideName":"antigravity","extensionName":"antigravity"}}"#.utf8)
+        request.httpBody = body
         return request
     }
 }

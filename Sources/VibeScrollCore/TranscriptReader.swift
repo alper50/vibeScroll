@@ -347,7 +347,9 @@ public enum TranscriptReader {
         let maxBytes: UInt64 = 131_072
         try? handle.seek(toOffset: fileSize > maxBytes ? fileSize - maxBytes : 0)
         let raw = handle.readDataToEndOfFile()
-        guard let text = String(data: raw, encoding: .utf8) else { return nil }
+        // Lossy on purpose: the window can start inside a multi-byte character,
+        // and a strict decode would then give up on the whole tail.
+        let text = String(decoding: raw, as: UTF8.self)
 
         return text.components(separatedBy: "\n").reversed()
             .map { $0.trimmingCharacters(in: .whitespaces) }

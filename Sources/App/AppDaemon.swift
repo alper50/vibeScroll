@@ -26,6 +26,8 @@ final class AppDaemon: ObservableObject {
             atPath: VibeScrollPaths.baseDir, withIntermediateDirectories: true
         )
 
+        loadPast()
+
         // Replay queued events with their original timestamps (not "now"), so
         // sessions that ended while the app was closed look stale and get
         // pruned immediately instead of resurrecting as "working".
@@ -34,6 +36,7 @@ final class AppDaemon: ObservableObject {
         }
         store.prune(now: Date())
         refresh()
+        refreshArchived()
 
         try? server.start { event in
             Task { @MainActor [weak self] in self?.ingest(event) }
@@ -44,6 +47,53 @@ final class AppDaemon: ObservableObject {
         }
     }
 
+    // MARK: - Past sessions
+
+    private static let pastPath = VibeScrollPaths.baseDir + "/past-sessions.json"
+    private var savedPast: [AgentSession] = []
+
+    private func loadPast() {
+        guard let data = FileManager.default.contents(atPath: Self.pastPath),
+              let sessions = try? JSONDecoder().decode([AgentSession].self, from: data) else { return }
+        // One whose transcript has been deleted cannot be gone back to.
+        savedPast = sessions
+        store.restorePast(sessions.filter {
+            $0.transcriptPath.map(FileManager.default.fileExists(atPath:)) ?? true
+        }, now: Date())
+    }
+
+    /// Hands the past list to the notch, and to disk when it has changed.
+    private func publishPast() {
+        // A queued task's run is the queue's to show, not the user's session.
+        let past = store.past.filter { !TaskQueueStore.shared.ownsSession($0.id) }
+        // Archived ones stay on record: un-archiving brings them back.
+        CardController.shared.showPast(Array(
+            past.filter { !ArchivedSessions.hides($0, archived: archived) }
+                .prefix(SessionStore.maxPastShown)))
+        guard past != savedPast else { return }
+        savedPast = past
+        guard let data = try? JSONEncoder().encode(past) else { return }
+        try? data.write(to: URL(fileURLWithPath: Self.pastPath), options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.pastPath)
+    }
+
+    /// Sessions archived in an editor's history, which the list leaves out.
+    private var archived: Set<String> = []
+
+    private func refreshArchived() {
+        Task {
+            let ids = await Task.detached(priority: .utility) { ArchivedSessions.ids() }.value
+            guard ids != archived else { return }
+            archived = ids
+            refresh()
+        }
+    }
+
+    /// The live sessions, as listed.
+    private var listed: [AgentSession] {
+        store.sorted.filter { !ArchivedSessions.hides($0, archived: archived) }
+    }
+
     func clearSessions() {
         store.clear()
         refresh()
@@ -52,6 +102,27 @@ final class AppDaemon: ObservableObject {
     func removeSession(_ id: String) {
         store.remove(id: id)
         refresh()
+    }
+
+    /// The user typed a new name for a session. Shown at once, and put back
+    /// if the session's own app would not take it.
+    func rename(_ session: AgentSession, to typed: String) {
+        guard let name = SessionTitle.clean(typed), name != session.title else { return }
+        let previous = session.title
+        store.updateTitle(id: session.id, title: name)
+        refresh()
+        Task {
+            guard await !SessionRenamer.rename(session, to: name) else { return }
+            if store.anySession(id: session.id)?.title == name {
+                store.updateTitle(id: session.id, title: previous ?? "")
+                refresh()
+            }
+            NotificationManager.shared.notify(
+                title: String(localized: "Could not rename the session"),
+                body: session.agentKind == .antigravity
+                    ? String(localized: "Antigravity has to be open to rename a conversation.")
+                    : String(localized: "Its transcript could not be written."))
+        }
     }
 
     // MARK: - Ingest
@@ -204,7 +275,7 @@ final class AppDaemon: ObservableObject {
         // Same reason as `notifyIfNeeded`: a rate-limited task is put back in
         // line by the runner, which says so itself.
         guard !TaskQueueStore.shared.ownsSession(sessionId) else { return }
-        let project = store.session(id: sessionId)?.project.map(ProjectPath.displayName)
+        let project = store.session(id: sessionId)?.projectName
             ?? sessionId
         NotificationManager.shared.notify(
             title: String(localized: "\(project) hit a rate limit"),
@@ -302,30 +373,38 @@ final class AppDaemon: ObservableObject {
     /// several a second, so it is throttled; and it is asked again after a
     /// title is found, because Antigravity names a conversation a moment
     /// after it starts and may rename it as it goes.
-    private let antigravityTitleThrottle = PerKeyThrottle(interval: 15)
+    private let titleThrottle = PerKeyThrottle(interval: 15)
 
     private func resolveTitle(for event: AgentEvent) {
         if event.agentKind == .antigravity {
             resolveAntigravityTitle(for: event)
             return
         }
-        // A title, once resolved, is stable — stop re-reading the transcript
-        // head on every subsequent event of the same session.
-        guard store.session(id: event.sessionId)?.title == nil else { return }
+        // Claude Code names a session after its first exchange, and it can be
+        // renamed at any time, so a title found is still asked about again.
         let sessionId = event.sessionId
-        guard let path = transcriptPath(for: event) else { return }
+        let isClaude = event.agentKind == .claude
+        let known = store.session(id: sessionId)?.title
+        guard known == nil || (isClaude && titleThrottle.shouldRun(sessionId, now: Date())),
+              let path = transcriptPath(for: event) else { return }
         Task.detached(priority: .utility) { [weak self] in
-            guard let title = TranscriptReader.title(at: path) else { return }
+            // The first prompt stands in until there is a name, and never
+            // replaces one.
+            let title = (isClaude ? SessionTitle.name(at: path) : nil)
+                ?? (known == nil ? TranscriptReader.title(at: path) : nil)
+            guard let title, title != known else { return }
             await MainActor.run { [weak self] in
-                self?.store.updateTitle(id: sessionId, title: title)
-                self?.refresh()
+                // Renamed in the notch while this was reading.
+                guard let self, self.store.session(id: sessionId)?.title == known else { return }
+                self.store.updateTitle(id: sessionId, title: title)
+                self.refresh()
             }
         }
     }
 
     private func resolveAntigravityTitle(for event: AgentEvent) {
         let sessionId = event.sessionId
-        guard antigravityTitleThrottle.shouldRun(sessionId, now: Date()) else { return }
+        guard titleThrottle.shouldRun(sessionId, now: Date()) else { return }
         Task.detached(priority: .utility) { [weak self] in
             guard let title = AntigravityConversations.title(conversationId: sessionId) else { return }
             await MainActor.run { [weak self] in
@@ -365,13 +444,13 @@ final class AppDaemon: ObservableObject {
         switch session.state {
         case .working where before == nil || before == .registered:
             CardController.shared.raise(
-                .sessionStarted(agent: session.agentKind, project: session.project))
+                .sessionStarted(agent: session.agentKind, project: session.workspace ?? session.project))
         case .waiting:
             CardController.shared.raise(
-                .waitingOnYou(agent: session.agentKind, project: session.project))
+                .waitingOnYou(agent: session.agentKind, project: session.workspace ?? session.project))
         case .done:
             CardController.shared.raise(
-                .turnFinished(agent: session.agentKind, project: session.project))
+                .turnFinished(agent: session.agentKind, project: session.workspace ?? session.project))
         default:
             break
         }
@@ -409,7 +488,8 @@ final class AppDaemon: ObservableObject {
         for session in finished {
             notifyIfNeeded(before: .working, session: session)
         }
-        let current = store.sorted
+        refreshArchived()
+        let current = listed
         guard current != sessions else {
             // Nothing changed, but time did — and the ambient remarks are about
             // how long nothing has changed *for*, which only a tick can notice.
@@ -422,9 +502,10 @@ final class AppDaemon: ObservableObject {
     }
 
     private func refresh() {
-        sessions = store.sorted
+        sessions = listed
         StatusBarController.shared.updateStatus(sessions)
         CardController.shared.consider(sessions: sessions)
+        publishPast()
     }
 }
 

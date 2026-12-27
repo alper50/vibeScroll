@@ -83,6 +83,11 @@ final class StatusBarController {
         list.isEnabled = !latest.isEmpty
         menu.addItem(list)
 
+        let importing = NSMenuItem(title: String(localized: "Import a shared session\u{2026}"),
+                                   action: #selector(importSession), keyEquivalent: "")
+        importing.target = self
+        menu.addItem(importing)
+
         let toggle = NSMenuItem(title: CardController.shared.enabled
                                     ? String(localized: "Pause cards")
                                     : String(localized: "Resume cards"),
@@ -134,6 +139,8 @@ final class StatusBarController {
     @objc private func clearSessions() { AppDaemon.shared.clearSessions() }
 
     @objc private func openSessions() { CardController.shared.openSessions() }
+
+    @objc private func importSession() { SessionSharer.shared.chooseAndImport() }
 
     @objc private func togglePanel() { CardController.shared.togglePanel() }
 

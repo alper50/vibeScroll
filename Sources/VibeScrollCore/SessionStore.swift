@@ -37,13 +37,66 @@ public final class SessionStore {
         self.staleRegisteredAfter = staleRegisteredAfter
     }
 
-    public func clear() { byID.removeAll() }
+    public func clear() {
+        byID.removeAll()
+        past = []
+    }
 
-    public func remove(id: String) { byID.removeValue(forKey: id) }
+    public func remove(id: String) {
+        byID.removeValue(forKey: id)
+        past.removeAll { $0.id == id }
+    }
+
+    // MARK: - Past sessions
+
+    /// Sessions that have closed or gone quiet for good, newest first. Kept
+    /// apart from the live ones, so nothing that counts or reacts to live
+    /// sessions sees them; one that speaks up again leaves this list.
+    public private(set) var past: [AgentSession] = []
+    /// More than are shown, so that ones hidden as archived do not use up the
+    /// places of those that are not.
+    public static let maxPast = 40
+    public static let maxPastShown = 8
+    public static let keepPastFor: TimeInterval = 24 * 3600
+
+    /// Puts back the list saved by an earlier run.
+    public func restorePast(_ sessions: [AgentSession], now: Date) {
+        past = sessions.filter { byID[$0.id] == nil }
+        trimPast(now: now)
+    }
+
+    /// Takes a session off the live list and remembers it.
+    private func retire(_ id: String, ended: Bool) {
+        guard var session = byID.removeValue(forKey: id) else { return }
+        // Opened and closed without a word said: nothing to go back to.
+        guard session.state != .registered || session.title != nil else { return }
+        session.state = .idle
+        session.stateSince = session.updatedAt
+        session.isInToolCall = false
+        session.subagents = [:]
+        session.mainStoppedAt = nil
+        session.subagentsFinishedAt = nil
+        session.hasEnded = ended
+        if ended {
+            // Its tab is free for something else now.
+            session.terminalTTY = nil
+            session.terminalFocusURL = nil
+        }
+        past.removeAll { $0.id == id }
+        past.append(session)
+        trimPast(now: session.updatedAt)
+    }
+
+    private func trimPast(now: Date) {
+        past = Array(past.filter { now.timeIntervalSince($0.updatedAt) < Self.keepPastFor }
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .prefix(Self.maxPast))
+    }
 
     /// Updates the display title for a session. Called asynchronously after
     /// transcript title resolution completes off the main thread.
     public func updateTitle(id: String, title: String) {
+        if let index = past.firstIndex(where: { $0.id == id }) { past[index].title = title }
         guard byID[id] != nil else { return }
         byID[id]?.title = title
     }
@@ -91,7 +144,8 @@ public final class SessionStore {
         // A session-end event (agent quit/closed) removes the session at once,
         // so it doesn't linger as "done" until the idle timeout.
         if StateMapper.isSessionEnd(for: event.agentKind, eventName: event.eventName) {
-            byID.removeValue(forKey: event.sessionId)
+            byID[event.sessionId]?.updatedAt = now
+            retire(event.sessionId, ended: true)
             return nil
         }
         // A subagent's own events are about the subagent, not the session's
@@ -158,6 +212,7 @@ public final class SessionStore {
             if let tty = event.terminalTTY { existing.terminalTTY = tty }
             if let focusURL = event.terminalFocusURL { existing.terminalFocusURL = focusURL }
             if let host = event.hostBundleID { existing.hostBundleID = host }
+            if let path = event.transcriptPath { existing.transcriptPath = path }
             if let toolName = event.toolName { existing.toolName = toolName }
             existing.isInToolCall = inToolCall
             if let resolvedTopic, resolvedTopic != existing.topic {
@@ -169,7 +224,7 @@ public final class SessionStore {
             return existing
         }
 
-        let session = AgentSession(
+        var session = AgentSession(
             id: event.sessionId,
             agentKind: event.agentKind,
             project: event.project,
@@ -187,6 +242,10 @@ public final class SessionStore {
             terminalFocusURL: event.terminalFocusURL,
             hostBundleID: event.hostBundleID
         )
+        session.transcriptPath = event.transcriptPath
+        // Back from the past list, under the name it had there.
+        session.title = past.first { $0.id == event.sessionId }?.title
+        past.removeAll { $0.id == event.sessionId }
         byID[event.sessionId] = session
         return session
     }
@@ -209,6 +268,8 @@ public final class SessionStore {
             session = AgentSession(id: event.sessionId, agentKind: event.agentKind,
                                    project: event.project, workspace: event.project,
                                    state: .working, source: .hook, updatedAt: now)
+            session.title = past.first { $0.id == event.sessionId }?.title
+            past.removeAll { $0.id == event.sessionId }
         }
         session.updatedAt = now
         if let project = event.project, session.project == nil { session.project = project }
@@ -320,9 +381,9 @@ public final class SessionStore {
                     byID[id] = s
                 }
             case .idle:
-                if quiet >= removeIdleAfter { byID.removeValue(forKey: id) }
+                if quiet >= removeIdleAfter { retire(id, ended: false) }
             case .registered:
-                if quiet >= staleRegisteredAfter { byID.removeValue(forKey: id) }
+                if quiet >= staleRegisteredAfter { retire(id, ended: false) }
             case .working, .waiting:
                 // Inside a tool call the agent is *meant* to be silent for as
                 // long as the tool takes; only the short window carries the
@@ -332,9 +393,10 @@ public final class SessionStore {
                 let patient = session.isInToolCall || !session.subagents.isEmpty
                     || session.mainStoppedAt != nil
                 let limit = patient ? staleToolCallAfter : staleActiveAfter
-                if quiet >= limit { byID.removeValue(forKey: id) }
+                if quiet >= limit { retire(id, ended: false) }
             }
         }
+        trimPast(now: now)
         return finished
     }
 
@@ -351,6 +413,11 @@ public final class SessionStore {
     }
 
     public func session(id: String) -> AgentSession? { byID[id] }
+
+    /// Live or past.
+    public func anySession(id: String) -> AgentSession? {
+        byID[id] ?? past.first { $0.id == id }
+    }
 }
 
 extension AgentState {

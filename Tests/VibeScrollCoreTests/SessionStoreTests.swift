@@ -162,4 +162,54 @@ final class SessionStoreTests: XCTestCase {
         store.apply(event("PreToolUse", session: "working"), now: t0)
         XCTAssertEqual(store.sorted.map(\.id), ["working", "waiting", "done"])
     }
+
+    // MARK: - Past sessions
+
+    func testAClosedSessionIsRememberedApartFromTheLiveOnes() {
+        let store = SessionStore()
+        store.apply(event("UserPromptSubmit"), now: t0)
+        let id = store.sessions[0].id
+        store.updateTitle(id: id, title: "Login")
+        store.apply(event("SessionEnd"), now: t0.addingTimeInterval(1))
+        XCTAssertTrue(store.sessions.isEmpty)
+        XCTAssertEqual(store.past.map(\.title), ["Login"])
+        XCTAssertEqual(store.past[0].hasEnded, true)
+        XCTAssertNil(store.past[0].terminalTTY)
+
+        store.apply(event("UserPromptSubmit"), now: t0.addingTimeInterval(5))
+        XCTAssertTrue(store.past.isEmpty)
+        XCTAssertEqual(store.session(id: id)?.title, "Login")
+    }
+
+    func testAQuietSessionMovesToThePastAndLeavesAfterADay() {
+        let store = SessionStore()
+        store.apply(event("UserPromptSubmit"), now: t0)
+        store.prune(now: t0.addingTimeInterval(4000))
+        XCTAssertTrue(store.sessions.isEmpty)
+        XCTAssertEqual(store.past.count, 1)
+        XCTAssertEqual(store.past[0].hasEnded, false)
+        store.prune(now: t0.addingTimeInterval(SessionStore.keepPastFor + 1))
+        XCTAssertTrue(store.past.isEmpty)
+    }
+
+    func testASessionThatNeverDidAnythingIsNotRemembered() {
+        let store = SessionStore()
+        store.apply(event("SessionStart"), now: t0)
+        store.apply(event("SessionEnd"), now: t0.addingTimeInterval(1))
+        XCTAssertTrue(store.past.isEmpty)
+    }
+
+    func testThePastSurvivesARestartAndStaysShort() throws {
+        let many = (0..<50).map {
+            AgentSession(id: "s\($0)", agentKind: .claude, project: "/x", state: .idle, source: .hook,
+                         updatedAt: t0.addingTimeInterval(Double($0)))
+        }
+        let saved = try JSONDecoder().decode([AgentSession].self, from: JSONEncoder().encode(many))
+        let store = SessionStore()
+        store.restorePast(saved, now: t0.addingTimeInterval(60))
+        XCTAssertEqual(store.past.count, SessionStore.maxPast)
+        XCTAssertEqual(store.past.first?.id, "s49")
+        store.clear()
+        XCTAssertTrue(store.past.isEmpty)
+    }
 }

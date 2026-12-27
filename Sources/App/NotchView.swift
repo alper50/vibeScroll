@@ -387,6 +387,7 @@ struct NotchPagesView: View {
     let width: Double
     @ObservedObject private var cards = CardController.shared
     @ObservedObject private var tasks = TaskQueueStore.shared
+    @ObservedObject private var sharer = SessionSharer.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -399,6 +400,7 @@ struct NotchPagesView: View {
             }
             .frame(width: width, height: pageHeight, alignment: .top)
             .clipped()
+            .overlay { if model.dropTargeted { dropHint } }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 12)
@@ -412,6 +414,18 @@ struct NotchPagesView: View {
 
     private var pageHeight: Double {
         NotchLayout.clampedPageHeight(model.pageHeight(model.page))
+    }
+
+    private var dropHint: some View {
+        RoundedRectangle(cornerRadius: 12)
+            .fill(Color.black.opacity(0.85))
+            .overlay(RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            .overlay(Label("Drop to import the session", systemImage: "square.and.arrow.down")
+                .font(.system(size: 11, weight: .medium)))
+            .padding(.horizontal, 8)
+            .padding(.bottom, 4)
+            .allowsHitTesting(false)
     }
 
     private var slide: AnyTransition {
@@ -429,6 +443,24 @@ struct NotchPagesView: View {
             tab(.tasks, title: String(localized: "Tasks"),
                 badge: pendingTasks > 0 ? "\(pendingTasks)" : nil)
             Spacer(minLength: 2)
+            if model.page == .sessions {
+                if sharer.importing {
+                    ProgressView().controlSize(.mini).frame(width: 22, height: 22)
+                } else {
+                    Button {
+                        NotchWindowController.shared.collapse()
+                        sharer.chooseAndImport()
+                    } label: {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.5))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Import a session somebody shared \u{2014} or drop it on the notch")
+                }
+            }
             Button {
                 NotchWindowController.shared.collapse()
                 SettingsWindowController.shared.show()

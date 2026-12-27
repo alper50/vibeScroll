@@ -322,7 +322,10 @@ public enum NotchLayout {
     public static let bottomPadding: Double = 8
 
     /// A page is as tall as what is on it, between these two.
+    /// A page with nothing on it but a line saying so.
     public static let minPageHeight: Double = 72
+    /// The least any page is: a list of one row, which needs no more.
+    public static let singleRowPageHeight: Double = CardLayout.rowHeight + 8
     public static let maxPageHeight: Double = 400
 
     /// Height below the notch when open, for a page whose content wants
@@ -333,7 +336,7 @@ public enum NotchLayout {
 
     public static func clampedPageHeight(_ pageHeight: Double) -> Double {
         let page = pageHeight.isFinite ? pageHeight : maxPageHeight
-        return min(max(page.rounded(.up), minPageHeight), maxPageHeight)
+        return min(max(page.rounded(.up), singleRowPageHeight), maxPageHeight)
     }
 
     /// Room around the island inside its window.

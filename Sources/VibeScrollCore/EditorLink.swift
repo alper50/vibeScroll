@@ -54,6 +54,20 @@ public enum EditorLink {
         return URL(string: "\(scheme)://file\(encoded)?windowId=_blank")
     }
 
+    /// The link that shows one Claude Code session in its editor: brought to
+    /// the front if a tab already holds it, opened in one if not. Handled by
+    /// the Claude Code extension, in whichever window was used last — so the
+    /// project's own window has to be brought forward first.
+    ///
+    /// `nil` for anything but a UUID: the id goes into a URL that an editor
+    /// acts on.
+    public static func claudeSessionURL(bundleID: String?, sessionID: String) -> URL? {
+        guard let bundleID, let scheme = scheme(forBundleID: bundleID),
+              bundleID != "com.google.antigravity",
+              UUID(uuidString: sessionID) != nil else { return nil }
+        return URL(string: "\(scheme)://anthropic.claude-code/open?session=\(sessionID)")
+    }
+
     /// Convenience: the link for a session's host, or `nil` when the host is
     /// not a known editor or the session has no project.
     public static func url(bundleID: String?, projectPath: String?) -> URL? {

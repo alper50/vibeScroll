@@ -542,6 +542,16 @@
         }
       }
     },
+    "Antigravity has to be open to rename a conversation." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir sohbetin adını değiştirmek için Antigravity açık olmalı."
+          }
+        }
+      }
+    },
     "Antigravity is not running." : {
       "localizations" : {
         "tr" : {
@@ -792,6 +802,26 @@
         }
       }
     },
+    "Choose the project folder “%@” carries on in." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” oturumunun devam edeceği proje klasörünü seç."
+          }
+        }
+      }
+    },
+    "Choose the session you were sent." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sana gönderilen oturumu seç."
+          }
+        }
+      }
+    },
     "Choose…" : {
       "localizations" : {
         "tr" : {
@@ -812,6 +842,16 @@
         }
       }
     },
+    "Claude Code could not copy this session." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code bu oturumu kopyalayamadı."
+          }
+        }
+      }
+    },
     "Claude Code executable not found. Set its path in Settings › Tasks." : {
       "localizations" : {
         "tr" : {
@@ -822,12 +862,32 @@
         }
       }
     },
+    "Claude Code not found" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code bulunamadı"
+          }
+        }
+      }
+    },
     "Claude Code was not found automatically. Set its path here — it usually lives inside the VS Code extension, not on your PATH." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude Code otomatik olarak bulunamadı. Yolunu buradan belirle — genellikle PATH'te değil, VS Code eklentisinin içinde bulunur."
+          }
+        }
+      }
+    },
+    "Claude Code would not open it. Update Claude Code and check that you are signed in." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code oturumu açamadı. Claude Code'u güncelle ve giriş yaptığından emin ol."
           }
         }
       }
@@ -952,6 +1012,46 @@
         }
       }
     },
+    "Could not fork the session" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum forklanamadı"
+          }
+        }
+      }
+    },
+    "Could not import the session" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum içe aktarılamadı"
+          }
+        }
+      }
+    },
+    "Could not rename the session" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturumun adı değiştirilemedi"
+          }
+        }
+      }
+    },
+    "Could not share the session" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum paylaşılamadı"
+          }
+        }
+      }
+    },
     "Daily limit reached (%lld/%lld)" : {
       "localizations" : {
         "en" : {
@@ -1064,6 +1164,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bitti sayılır"
+          }
+        }
+      }
+    },
+    "Drop to import the session" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturumu içe aktarmak için bırak"
           }
         }
       }
@@ -1188,6 +1298,16 @@
         }
       }
     },
+    "Fork: carry on in a copy of this session" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forkla: bu oturumun bir kopyasında devam et"
+          }
+        }
+      }
+    },
     "Found %lld permission files in “%@” — listed above." : {
       "localizations" : {
         "en" : {
@@ -1284,6 +1404,46 @@
         }
       }
     },
+    "Import" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İçe Aktar"
+          }
+        }
+      }
+    },
+    "Import Here" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buraya Aktar"
+          }
+        }
+      }
+    },
+    "Import a session somebody shared — or drop it on the notch" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sana gönderilen oturumu içe aktar — ya da çentiğe bırak"
+          }
+        }
+      }
+    },
+    "Import a shared session…" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paylaşılan oturumu içe aktar…"
+          }
+        }
+      }
+    },
     "Inside Claude Code, /permissions shows the same rules and can edit them too." : {
       "localizations" : {
         "tr" : {
@@ -1350,6 +1510,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajanlarını izliyor. Ayarlanacak bir şey yok."
+          }
+        }
+      }
+    },
+    "Its transcript could not be written." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum dosyasına yazılamadı."
           }
         }
       }
@@ -2184,6 +2354,16 @@
         }
       }
     },
+    "Rename this session" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu oturumun adını değiştir"
+          }
+        }
+      }
+    },
     "Reset" : {
       "localizations" : {
         "tr" : {
@@ -2364,6 +2544,26 @@
         }
       }
     },
+    "Session imported: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum içe aktarıldı: %@"
+          }
+        }
+      }
+    },
+    "Session name" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum adı"
+          }
+        }
+      }
+    },
     "Session started" : {
       "localizations" : {
         "tr" : {
@@ -2420,6 +2620,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kurulum"
+          }
+        }
+      }
+    },
+    "Share: send this session to somebody" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paylaş: bu oturumu birine gönder"
           }
         }
       }
@@ -2730,6 +2940,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu klasör boş. İçine ses dosyaları at — klasör butonu onu açar — ve her seferinde rastgele biri çalsın."
+          }
+        }
+      }
+    },
+    "This is a Claude Code session: %@\n\nWith vibeScroll: drop the zip, or this folder, on the notch.\n\nWithout it: open Terminal in your copy of the project and run\n\n    %@\n\nClaude Code has to be installed and signed in. The session is added as a new one of your own. It brings the conversation, not the code." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This is a Claude Code session: %1$@\n\nWith vibeScroll: drop the zip, or this folder, on the notch.\n\nWithout it: open Terminal in your copy of the project and run\n\n    %2$@\n\nClaude Code has to be installed and signed in. The session is added as a new one of your own. It brings the conversation, not the code."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bir Claude Code oturumu: %@\n\nvibeScroll varsa: zip'i ya da bu klasörü çentiğe bırak.\n\nYoksa: Terminal'i projenin sendeki klasöründe aç ve şunu çalıştır:\n\n    %@\n\nClaude Code kurulu ve giriş yapılmış olmalı. Oturum sana ait yeni bir oturum olarak eklenir. Konuşma gelir, kod gelmez."
           }
         }
       }
@@ -3198,6 +3424,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajanın durdu"
+          }
+        }
+      }
+    },
+    "Your copy of the project is at a different commit than the one it was shared from." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projenin sendeki kopyası, oturumun paylaşıldığı commit'ten farklı bir commit'te."
           }
         }
       }
@@ -3801,6 +4037,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "xAI Grok Build CLI (~/.grok/hooks/vibescroll.json)"
+          }
+        }
+      }
+    },
+    "“%@” is not a session shared from vibeScroll." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”, vibeScroll'dan paylaşılmış bir oturum değil."
           }
         }
       }

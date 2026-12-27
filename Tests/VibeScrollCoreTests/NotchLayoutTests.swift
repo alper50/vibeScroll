@@ -199,7 +199,7 @@ final class NotchLayoutTests: XCTestCase {
 
     func testPagesAreClampedAndBadMeasurementsFailOpen() {
         let chrome = NotchLayout.tabBarHeight + NotchLayout.bottomPadding
-        XCTAssertEqual(NotchLayout.dropHeight(pageHeight: 10), chrome + NotchLayout.minPageHeight)
+        XCTAssertEqual(NotchLayout.dropHeight(pageHeight: 10), chrome + NotchLayout.singleRowPageHeight)
         XCTAssertEqual(NotchLayout.dropHeight(pageHeight: 5000), chrome + NotchLayout.maxPageHeight)
         XCTAssertEqual(NotchLayout.dropHeight(pageHeight: 150.2), chrome + 151,
                        "rounded up so the last line is never shaved")

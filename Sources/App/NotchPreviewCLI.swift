@@ -59,8 +59,11 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
 
         let sessions = [
             AgentSession(id: "a", agentKind: .claude, project: "/Users/me/code/web-app",
-                         state: .working, source: .hook, updatedAt: now,
+                         title: "Fix the login redirect", state: .working, source: .hook, updatedAt: now,
                          stateSince: now.addingTimeInterval(-340), tokens: 182_000),
+            AgentSession(id: "a2", agentKind: .claude, project: "/Users/me/code/web-app",
+                         title: "Fix the login redirect (fork)", state: .waiting, source: .hook,
+                         updatedAt: now, stateSince: now.addingTimeInterval(-80)),
             AgentSession(id: "b", agentKind: .codex, project: "/Users/me/code/api-gateway",
                          state: .waiting, source: .hook, updatedAt: now,
                          stateSince: now.addingTimeInterval(-45)),
@@ -89,7 +92,36 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
                          state: .idle, source: .hook, updatedAt: now)
         }
         CardController.shared.consider(sessions: idle, now: now)
+        CardController.shared.showPast([
+            AgentSession(id: "p1", agentKind: .claude, project: "/Users/me/code/web-app",
+                         title: "Tidy the settings page", state: .idle, source: .hook,
+                         updatedAt: now.addingTimeInterval(-5400), hostBundleID: "com.microsoft.VSCode"),
+            AgentSession(id: "p2", agentKind: .antigravity, project: "/Users/me/code/docs-site",
+                         title: "Landing page copy", state: .idle, source: .hook,
+                         updatedAt: now.addingTimeInterval(-15000), hostBundleID: "com.google.antigravity"),
+        ])
         notch.expand(page: .sessions)
+        await pause(1.0)
+        save("2b2-past-sessions")
+        notch.model.dropTargeted = true
+        await pause(0.5)
+        save("2b2b-drop")
+        notch.model.dropTargeted = false
+        CardController.shared.consider(sessions: [], now: now)
+        await pause(1.0)
+        save("2b3-only-past")
+        CardController.shared.showPast(Array(CardController.shared.pastSessions.prefix(1)))
+        await pause(1.0)
+        save("2b4-one-row")
+        CardController.shared.showPast([])
+        await pause(1.0)
+        save("2b5-empty")
+        notch.model.dropTargeted = true
+        await pause(0.5)
+        save("2b6-empty-drop")
+        notch.model.dropTargeted = false
+        CardController.shared.consider(sessions: idle, now: now)
+        CardController.shared.showPast([])
         await pause(1.0)
         save("2b-quota-no-agents-open")
         notch.collapse()
@@ -241,7 +273,7 @@ private final class NotchPreviewDelegate: NSObject, NSApplicationDelegate {
     private func hold(_ state: String, notch: NotchWindowController, now: Date) async {
         CardController.shared.consider(sessions: [
             AgentSession(id: "a", agentKind: .claude, project: "/Users/me/code/web-app",
-                         state: .working, source: .hook, updatedAt: now,
+                         title: "Fix the login redirect", state: .working, source: .hook, updatedAt: now,
                          stateSince: now.addingTimeInterval(-340), tokens: 182_000),
         ], now: now)
         UsageProbe.shared.showSample(QuotaSnapshot(

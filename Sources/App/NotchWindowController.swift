@@ -126,6 +126,9 @@ final class NotchWindowController: NSObject {
         let panel = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300))
         let host = PassthroughHostingView(rootView: NotchRootView(model: model))
         host.interactiveRect = { [weak self] bounds in self?.interactiveRect(in: bounds) ?? .zero }
+        host.registerForDraggedTypes([.fileURL])
+        host.dragOver = { [weak self] in self?.dropTargeted($0) }
+        host.dropped = { SessionSharer.shared.importSession(from: $0) }
         host.autoresizingMask = [.width, .height]
         panel.contentView = host
         self.host = host
@@ -235,7 +238,62 @@ final class NotchWindowController: NSObject {
         installOutsideClickMonitors()
     }
 
+    /// Lets the island take the keyboard while a session is being renamed, and
+    /// holds it open meanwhile: the pointer wanders off while typing. The
+    /// editor stays the active app throughout.
+    func beginTextEntry() {
+        model.pinned = true
+        hoverWork?.cancel()
+        panel?.takesKeyboard = true
+        panel?.makeKey()
+    }
+
+    func endTextEntry() {
+        guard let panel, panel.takesKeyboard else { return }
+        panel.takesKeyboard = false
+        // Ordering it out and in is the only way to hand the keyboard back to
+        // the app that was using it without activating anything.
+        if panel.isKeyWindow {
+            panel.orderOut(nil)
+            panel.orderFrontRegardless()
+        }
+    }
+
+    /// A file is over the island, or has left it: opens to say what dropping
+    /// it does.
+    func dropTargeted(_ inside: Bool) {
+        guard inside != model.dropTargeted else { return }
+        model.dropTargeted = inside
+        if inside {
+            expand(page: .sessions, pinned: model.pinned)
+        } else {
+            hoverChanged(false)
+        }
+    }
+
+    /// The system's share menu for a file, under the island.
+    func offer(_ file: URL, delegate: NSSharingServicePickerDelegate) {
+        guard let host, isVisible else {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+            return
+        }
+        hoverWork?.cancel()
+        // The menu is outside the island, and choosing from it is not leaving.
+        if model.state == .expanded { model.pinned = true; installOutsideClickMonitors() }
+        let picker = NSSharingServicePicker(items: [file])
+        picker.delegate = delegate
+        sharePicker = picker
+        // `interactiveRect` counts from the bottom; the hosting view does not.
+        var island = interactiveRect(in: host.bounds)
+        if host.isFlipped { island.origin.y = host.bounds.height - island.maxY }
+        picker.show(relativeTo: island, of: host, preferredEdge: host.isFlipped ? .maxY : .minY)
+    }
+
+    /// Kept while its menu is up; nothing else holds on to it.
+    private var sharePicker: NSSharingServicePicker?
+
     func collapse() {
+        endTextEntry()
         removeOutsideClickMonitors()
         guard model.state != .collapsed else { return }
         model.pinned = false
@@ -339,6 +397,8 @@ final class NotchModel: ObservableObject {
     @Published var page: NotchLayout.Page = .sessions
     @Published var inbox = NotchInbox()
     @Published var geometry: NotchScreen?
+    /// A file is being held over the island.
+    @Published var dropTargeted = false
     /// False while the island is folding away or has not unfolded yet: the
     /// wings are tucked into the notch and nothing claims the mouse.
     @Published var shown = false
@@ -423,9 +483,10 @@ final class NotchModel: ObservableObject {
         let cards = CardController.shared
         switch page {
         case .sessions:
-            guard !cards.sessions.isEmpty else { return NotchLayout.minPageHeight }
+            guard !cards.sessions.isEmpty || !cards.pastSessions.isEmpty else { return NotchLayout.minPageHeight }
             let footer = cards.quotaSummaries.isEmpty ? 0 : CardLayout.quotaFooterHeight + 6
-            return Double(cards.sessions.count) * CardLayout.rowHeight + footer + Self.pageInset
+            let rows = cards.sessions.count + cards.pastSessions.count
+            return Double(rows) * CardLayout.rowHeight + footer + Self.pageInset
         case .card:
             if cards.mode == .categories {
                 let rows = max(cards.browsableCategories.count, 1)
@@ -450,8 +511,9 @@ final class NotchModel: ObservableObject {
 
 // MARK: - Window
 
-/// Borderless, non-activating, above the menu bar, on every Space. It can
-/// never become key, so clicking it never takes focus from the editor.
+/// Borderless, non-activating, above the menu bar, on every Space. It cannot
+/// become key except while a session is being renamed, so clicking it never
+/// takes focus from the editor.
 final class NotchPanel: NSPanel {
     init(contentRect: NSRect) {
         super.init(contentRect: contentRect,
@@ -468,7 +530,8 @@ final class NotchPanel: NSPanel {
         isExcludedFromWindowsMenu = true
     }
 
-    override var canBecomeKey: Bool { false }
+    var takesKeyboard = false
+    override var canBecomeKey: Bool { takesKeyboard }
     override var canBecomeMain: Bool { false }
 }
 
@@ -487,4 +550,42 @@ final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // MARK: A shared session dropped on the island
+
+    // Taken here rather than with SwiftUI's `onDrop`, which never registered
+    // this window for drags.
+    var dragOver: (Bool) -> Void = { _ in }
+    var dropped: (URL) -> Void = { _ in }
+
+    /// The file being dragged, if it is over the island and could be a session.
+    private func session(in drag: NSDraggingInfo) -> URL? {
+        let point = superview?.convert(drag.draggingLocation, from: nil) ?? drag.draggingLocation
+        guard interactiveRect(bounds).contains(point) else { return nil }
+        let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                       options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return urls?.first(where: SessionSharer.mayBeSession)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let accepts = session(in: sender) != nil
+        dragOver(accepts)
+        return accepts ? .copy : []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { dragOver(false) }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { session(in: sender) != nil }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let url = session(in: sender)
+        dragOver(false)
+        guard let url else { return false }
+        // Once the drag is over: what follows may put up a panel, and the app
+        // the file came from would wait for it.
+        DispatchQueue.main.async { [dropped] in dropped(url) }
+        return true
+    }
 }

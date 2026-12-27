@@ -16,7 +16,8 @@ import VibeScrollCore
 /// - The endpoint is internal to Antigravity, so an update can change or
 ///   remove it; the probe then simply shows nothing.
 ///
-/// Read-only. The response also carries the account's name and email, which
+/// Reading the quota changes nothing. The one thing ever written is a
+/// conversation's name, when the user renames it in the notch. The response also carries the account's name and email, which
 /// are never read. With Antigravity closed there is no server and no reading,
 /// and the badge leaves the notch rather than showing a stale figure.
 @MainActor
@@ -101,6 +102,17 @@ final class AntigravityUsageProbe: ObservableObject {
         } catch {
             return .failure(ProbeError(message: String(localized: "Antigravity did not report a quota.")))
         }
+    }
+
+    /// Names a conversation in Antigravity. Only ever on the user's own
+    /// rename, so it does not wait on the quota setting. False when
+    /// Antigravity is closed or turned it down.
+    nonisolated static func rename(conversationID: String, to title: String) async -> Bool {
+        guard let hub = liveHub(),
+              let (_, response) = try? await session.data(
+                for: hub.renameRequest(conversationID: conversationID, title: title))
+        else { return false }
+        return (response as? HTTPURLResponse)?.statusCode == 200
     }
 
     /// The discovery file of a server that is still running, newest first.

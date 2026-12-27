@@ -29,6 +29,8 @@
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <!-- Menu bar only: no Dock icon, no window on launch. -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>vibeScroll brings the terminal tab of a session forward, and opens forked sessions in a new one.</string>
     <key>LSUIElement</key>
     <true/>
     <!-- The hosted catalogue is https. This only keeps a local backend

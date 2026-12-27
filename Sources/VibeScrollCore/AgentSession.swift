@@ -1,7 +1,7 @@
 import Foundation
 
 /// Current known state of one agent session.
-public struct AgentSession: Identifiable, Sendable, Equatable {
+public struct AgentSession: Identifiable, Sendable, Equatable, Codable {
     public let id: String
     public var agentKind: AgentKind
     /// Where the agent is working right now — the hook's `cwd`, updated on
@@ -69,13 +69,34 @@ public struct AgentSession: Identifiable, Sendable, Equatable {
     /// `Subagents.finishGrace` after this, unless its own thread picks up.
     public var subagentsFinishedAt: Date?
 
+    /// Where the session's transcript is, when its agent says. Claude Code does.
+    public var transcriptPath: String?
+
+    /// Its agent said it was closing, rather than just going quiet. Nothing is
+    /// running it, so opening it again means resuming it.
+    public var hasEnded: Bool?
+
+    /// The folder it was opened in, as shown. Not `project`, which follows
+    /// the agent's `cd`s: a session would change its name halfway, and two in
+    /// one project would look like two projects.
+    public var projectName: String? {
+        guard let folder = workspace ?? project, !folder.isEmpty else { return nil }
+        return ProjectPath.displayName(folder)
+    }
+
+    /// The session's own name, unless it would only repeat the folder's.
+    public var ownName: String? {
+        guard let title, !title.isEmpty, title != projectName else { return nil }
+        return title
+    }
+
     public var activeSubagents: Int { subagents.count }
 
     /// What to call the session: its folder, or — for a conversation with no
     /// folder, as an Antigravity one started outside a workspace is — its
     /// title. `nil` when neither is known yet.
     public var displayName: String? {
-        if let project, !project.isEmpty { return ProjectPath.displayName(project) }
+        if let projectName { return projectName }
         if let title, !title.isEmpty { return title }
         return nil
     }

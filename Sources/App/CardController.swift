@@ -39,6 +39,12 @@ final class CardController: ObservableObject {
     /// Every live session, refreshed by the daemon. Kept up to date even while
     /// the panel is hidden so opening the list is instant and never stale.
     @Published private(set) var sessions: [AgentSession] = []
+    /// Closed or long quiet: listed under the live ones, and nothing else.
+    @Published private(set) var pastSessions: [AgentSession] = []
+
+    func showPast(_ sessions: [AgentSession]) {
+        if pastSessions != sessions { pastSessions = sessions }
+    }
 
     /// Master switch, mirrored into Settings.
     @Published var enabled: Bool = (UserDefaults.standard.object(forKey: enabledKey) as? Bool) ?? true {
