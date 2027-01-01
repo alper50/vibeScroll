@@ -20,6 +20,8 @@ struct VibeScrollMain {
         case "notch":
             // Development affordance: the drawing cannot be judged from a test.
             NotchPreviewCLI.run(arguments: Array(args.dropFirst()))
+        case "film":
+            NotchFilmCLI.run(arguments: Array(args.dropFirst()))
         default:
             VibeScrollApp.main()
         }
